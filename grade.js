@@ -13,7 +13,9 @@ export function grade(m) {
   if (m.book && loss < 10) return r('book');
   if (m.only) return r('forced');
   // a sacrifice that keeps the advantage; being forced out of check is no sacrifice
-  if (m.sac && !m.check && b >= 50 && loss < 6 && !(had > 0 && (!has || mate(m.alt) > 0))) return r('brill');
+  // 'left': a piece already under attack was left there on purpose; counted only while clearly winning
+  const sound = m.sac === 'left' ? a >= 95 && b >= 85 && loss < BOUNDS.inacc : m.sac && b >= 50 && loss < 6;
+  if (sound && !m.check && !(had > 0 && (!has || mate(m.alt) > 0))) return r('brill');
   if (m.top) return r(m.alt && b >= 45 && a - me(m.alt) >= BOUNDS.inacc && !m.retake ? 'great' : 'best');
   if (had > 0 && had <= 2 && !(has > 0 && has <= had - 1)) return r('miss');          // let a mate in one or two go
   if (has < 0 && has >= -3 && !(had < 0 && had >= -4)) return r(loss >= BOUNDS.mist ? 'blun' : 'mist');   // walked into a quick mate
@@ -21,7 +23,8 @@ export function grade(m) {
   return r(loss < BOUNDS.exc ? 'exc' : loss < BOUNDS.good ? 'good' : loss < BOUNDS.inacc ? 'inacc' : loss < BOUNDS.mist ? 'mist' : 'blun');
 }
 
-// Would the opponent win material by capturing after this move? Counts only a piece put at risk by the move itself.
+// Would the opponent win material by capturing after this move? 'new': the move itself puts the piece at risk,
+// 'left': it was attacked already and the move ignores that, false: nothing worth two pawns is on offer
 const VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 99};
 function gain(c, sq) {                  // best material the side to move wins by a capture, as {square: value}
   const out = {};
@@ -36,5 +39,6 @@ export function sacrifice(Chess, m) {
   const before = new Chess(m.before), hit = before.get(m.to), got = hit ? VAL[hit.type] : 0;
   const now = gain(new Chess(m.after)); let old = {};
   try { const f = m.before.split(' '); f[1] = f[1] === 'w' ? 'b' : 'w'; f[3] = '-'; old = gain(new Chess(f.join(' '))) } catch {}
-  return Object.entries(now).some(([sq, v]) => v - got >= 2 && (sq === m.to || (old[sq] ?? 0) < 2));
+  const hits = Object.entries(now).filter(([, v]) => v - got >= 2);
+  return hits.some(([sq]) => sq === m.to || (old[sq] ?? 0) < 2) ? 'new' : hits.length ? 'left' : false;
 }
