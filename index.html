@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="sk"><head><meta charset="utf-8">
+<title>Šachová analýza</title>
+<meta name="claude:search" content="Chess game analyzer in Slovak. Paste a PGN from chess.com and a Stockfish engine in the browser grades every move, estimates a game rating, draws the evaluation graph, estimates accuracy and shows best moves on a board. Deep red page with a large pink and red chessboard. Similar to a game review or analysis board.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Šach">
+<meta name="theme-color" content="#4a1022">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><h1>Šachová analýza</h1><p id="players"></p><button id="open" class="cta">Nová partia</button></header>
+<main>
+<section id="left" aria-label="Šachovnica">
+  <div id="stage"><div id="bar" role="img"><i></i><b></b></div><div id="board"></div></div>
+  <nav aria-label="Prechádzanie partie">
+    <button data-go="first" aria-label="Na začiatok">⏮︎</button><button data-go="prev" aria-label="Predošlý ťah">◀︎</button>
+    <button data-go="next" aria-label="Ďalší ťah">▶︎</button><button data-go="last" aria-label="Na koniec">⏭︎</button>
+    <button id="flip">Otočiť</button></nav>
+</section>
+<section id="right" aria-label="Rozbor">
+  <div id="status"><span id="stext" role="status"></span><progress id="prog" max="1" value="0"></progress></div>
+  <svg id="graph" role="img" aria-label="Graf hodnotenia počas partie"></svg>
+  <div id="note"><p id="verdict"></p><ol id="lines"></ol><button id="back" hidden>Späť do partie</button></div>
+  <div id="summary"></div>
+  <div id="key"></div>
+  <h2>Ťahy</h2><p id="opening"></p><div id="moves"></div>
+</section>
+</main>
+<footer><p>Presnosť a rating partie sú odhady podľa Stockfishu 19 Lite, čísla chess.com sa môžu líšiť. Rating potrebuje aspoň päť ťahov mimo teórie. Engine: Stockfish.js (<a href="https://github.com/nmrugg/stockfish.js">zdroj</a>, <a href="stockfish-license.txt">GPL</a>). Pravidlá: chess.js. Figúrky: Cburnett a Rfc1394, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Otvorenia: lichess-org/chess-openings.</p></footer>
+<dialog id="dlg"><form id="form">
+  <h2>Nová partia</h2>
+  <div id="import" hidden><label for="user">Tvoje meno na chess.com</label>
+    <div class="row"><input id="user" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="load">Načítať partie</button></div>
+    <div id="games"></div></div>
+  <label for="pgn">Odkaz na partiu alebo PGN</label>
+  <textarea id="pgn" rows="6" spellcheck="false" placeholder="https://www.chess.com/game/… alebo 1. e4 e5 2. Nf3 …"></textarea>
+  <p class="hint" id="hint">Vlož celý zdieľaný text z chess.com, aj s menami hráčov.</p>
+  <label for="speed">Hĺbka rozboru</label>
+  <select id="speed"><option value="250">Rýchla</option><option value="700" selected>Normálna</option><option value="2000">Dôkladná</option></select>
+  <p id="err" role="alert"></p>
+  <div class="row"><button class="cta">Analyzovať</button><button type="button" id="close">Zavrieť</button></div>
+  <div id="saved"></div>
+</form></dialog>
+<script type="module" src="app.js"></script>
+</body></html>
