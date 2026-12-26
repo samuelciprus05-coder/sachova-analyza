@@ -8,6 +8,7 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 };
+const ME = 'nevieshrat';                 // chess.com player used until another name is entered
 const SAMPLE = `[White "Paul Morphy"]
 [Black "Vojvoda a gróf Isouard"]
 [Date "1858.??.??"]
@@ -334,7 +335,7 @@ const months = async u => (await get(`https://api.chess.com/pub/player/${encodeU
 async function findGame(id, user) {
   for (const a of (await months(user)).slice(0, 12)) { const x = (await get(a)).games.find(q => q.url.endsWith('/' + id)); if (x) return x }
 }
-$('import').hidden = hosted; if (hosted) $('hint').textContent = 'Odkaz nestačí, treba PGN. ' + HOW; $('user').value = store.get('sa-user', '');
+$('import').hidden = hosted; if (hosted) $('hint').textContent = 'Odkaz nestačí, treba PGN. ' + HOW; $('user').value = store.get('sa-user', ME);
 $('load').onclick = async () => {
   const u = $('user').value.trim().toLowerCase(), box = $('games'); if (!u) return;
   $('err').textContent = ''; box.textContent = 'Načítavam…';
@@ -355,7 +356,7 @@ $('load').onclick = async () => {
 // The newest finished game of the saved player. auto: runs by itself, so it stays quiet and skips a game it already opened
 let busy = false;
 async function latest(auto) {
-  const u = store.get('sa-user', '').toLowerCase(), ask = m => { if (!auto) { $('open').click(); $('err').textContent = m } };
+  const u = store.get('sa-user', ME).toLowerCase(), ask = m => { if (!auto) { $('open').click(); $('err').textContent = m } };
   if (!u) { ask('Napíš hore svoje meno na chess.com a ťukni na Načítať partie. Nabudúce sa posledná partia otvorí sama.'); return $('user').focus() }
   if (busy) return; busy = true; $('last').textContent = 'Hľadám…';
   try {
@@ -384,6 +385,6 @@ const boot = (d = {}) => {
   catch { openGame(SAMPLE, {sample: true, ms: 250}) }
 };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
-if (!hosted && store.get('sa-user', '')) latest(true);
-if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', '')) latest(true) });
+if (!hosted && store.get('sa-user', ME)) latest(true);
+if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', ME)) latest(true) });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
