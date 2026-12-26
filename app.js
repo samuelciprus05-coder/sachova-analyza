@@ -297,6 +297,15 @@ $('open').onclick = () => {
   }
   $('dlg').showModal();
 };
+// One tap: read the clipboard (iPadOS asks to confirm with its own "Paste" bubble) and analyse it
+$('paste').hidden = hosted || !navigator.clipboard?.readText;
+$('paste').onclick = async () => {
+  let t = '', bad = ''; try { t = (await navigator.clipboard.readText()).trim(); if (!t) bad = 'V schránke nie je žiadny text. Skopíruj najprv odkaz z chess.com.' }
+  catch { bad = 'Schránku sa nepodarilo prečítať. Ťukni znova a potvrď Vložiť, alebo text vlož ručne.' }
+  $('open').click();
+  if (bad) return $('err').textContent = bad;
+  $('pgn').value = t; $('form').requestSubmit();
+};
 $('close').onclick = () => $('dlg').close();
 $('speed').value = store.get('sa-speed', '700'); $('speed').onchange = () => store.set('sa-speed', $('speed').value);
 const HOW = 'Otvor odkaz v Safari, na stránke partie ťukni na Zdieľať, prepni na PGN, skopíruj ho a vlož sem.';

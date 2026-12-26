@@ -45,6 +45,7 @@ input,textarea,select{width:100%;min-height:44px;padding:9px 11px;border:2px sol
 dialog button:not(.cta){background:#e9bfb6}dialog button:not(.cta):hover{background:#dda79f}#err{color:#a3001f;font-weight:600;margin:10px 0}#err:empty{display:none}
 #saved button,#games button{display:block;width:100%;text-align:left;margin-top:6px;font-weight:400}#games{max-height:300px;overflow:auto}
 @media(max-width:820px),(orientation:portrait){main{grid-template-columns:minmax(0,1fr)}#left{position:static;justify-self:center;width:min(100%,62vh)}}
-@media(max-width:600px){#players{order:3;flex:1 0 100%}#open{margin-left:auto}}
+@media(max-width:600px){#players{order:3;flex:1 0 100%}#acts{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #opening{margin:0 0 8px;color:var(--soft)}
+#acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
