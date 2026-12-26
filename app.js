@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 14;                         // raise with every release: open apps compare it with the one online
+const VERSION = 15;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -56,12 +56,12 @@ class Engine {
     j.live?.(j.out.filter(Boolean));
   }
   // Runs one search at a time; stop() ends the current one early
-  search(fen, ms, pvs, live, alive = () => true) {
+  search(fen, ms, pvs, live, alive = () => true, depth = 0) {
     const run = () => alive() ? new Promise(ok => {
       this.job = {ok, live, out: [], black: fen.split(' ')[1] === 'b'};
       this.w.postMessage('setoption name MultiPV value ' + pvs);
       this.w.postMessage('position fen ' + fen);
-      this.w.postMessage('go movetime ' + ms);
+      this.w.postMessage('go ' + (depth ? `depth ${depth} ` : '') + 'movetime ' + ms);
     }) : [];
     return this.chain = this.chain.then(run);
   }
@@ -69,6 +69,10 @@ class Engine {
 }
 const fail = () => { $('stext').textContent = 'Engine sa nepodarilo spustiť. Obnov stránku a skús znova.' };
 const eng = new Engine(); let ready;
+// Extra engines grade several positions of a game at once: one per fast core, at most four
+const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)), DEPTH = 22;   // deeper adds time, not better grades
+const pool = [{e: eng, get up() { return ready }}];
+function crew() { while (pool.length < CREW) { const e = new Engine(); pool.push({e, up: e.init()}); pool.at(-1).up.catch(() => {}) } return pool }
 
 /* ---------- scores ---------- */
 const show = e => e.end ?? (e.mate !== undefined ? (e.mate < 0 ? '−' : '') + 'M' + Math.abs(e.mate)
@@ -112,18 +116,23 @@ function keep(x) {                  // the 100 newest analyses; fewer when the b
   while (l.length) try { return localStorage.setItem('sa-games', JSON.stringify(l)) } catch { l = l.slice(0, l.length >> 1) }
 }
 async function analyse(ms) {
-  const id = ++run, game = g, n = g.m.length + 1; look++; eng.stop();
+  const id = ++run, game = g, n = g.m.length + 1; look++; pool.forEach(p => p.e.stop());
   if (game.ev.filter(Boolean).length < n) {
     $('prog').hidden = false; $('stext').textContent = 'Spúšťam engine…';
     try { await ready } catch { return fail() }
-    for (let i = 0; i < n; i++) {
-      if (id !== run) return;
-      $('stext').textContent = `Rozoberám ťah ${Math.min(i + 1, n - 1)} z ${n - 1}`; $('prog').value = i / n;
-      const fen = i ? game.m[i - 1].after : game.start;
-      const e = terminal(fen) ?? two(await eng.search(fen, ms, 2, null, () => id === run));
-      if (id !== run) return;
-      game.ev[i] = e ?? {cp: 0, pv: []}; renderPanel(); if (i <= ply) renderBoard();
-    }
+    let next = 0, done = 0;
+    const work = async ({e: engine, up}) => {
+      try { await up } catch { return }                       // an extra engine that will not start is simply not used
+      while (id === run && next < n) {
+        const i = next++, fen = i ? game.m[i - 1].after : game.start;
+        const e = terminal(fen) ?? two(await engine.search(fen, ms, 2, null, () => id === run, DEPTH));
+        if (id !== run) return;
+        game.ev[i] = e ?? {cp: 0, pv: []}; done++;
+        $('stext').textContent = `Rozobraté ${Math.min(done, n - 1)} z ${n - 1} ťahov`; $('prog').value = done / n;
+        renderPanel(); if (i === ply || i === ply - 1) renderBoard();
+      }
+    };
+    await Promise.all(crew().map(work)); if (id !== run) return;
     if (!game.sample) keep({pgn: game.pgn, ev: game.ev.map(e => ({...e, pv: e.pv.slice(0, 8)})), acc: ['w', 'b'].map(c => accuracy(c, game.m.map((_, i) => judged(i))))});
   }
   $('prog').hidden = true; $('stext').textContent = 'Rozbor hotový'; g.done = true; render(); lookup();
@@ -139,11 +148,12 @@ async function lookup() {          // deeper look at the position on the board
 // Grade of move i (0-based), or null before it is analysed
 function judged(i) {
   const a = g.ev[i], b = g.ev[i + 1], m = g.m[i]; if (!a || !b) return null;
-  if (a.j?.b === b) return a.j;
+  if (a.j?.b === b && a.j.sure) return a.j;
   m.sac ??= sacrifice(Chess, m);
+  const prev = i ? judged(i - 1) : {loss: 0};
   const j = grade({white: m.color === 'w', before: a, after: b, alt: a.alt, top: a.pv[0] === m.lan, only: m.only, book: g.book > i,
-    prevLoss: i ? judged(i - 1)?.loss ?? 0 : 0, retake: m.retake, sac: m.sac, check: m.check});
-  j.b = b; j.acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * j.loss) - 2.1669));
+    prevLoss: prev?.loss ?? 0, retake: m.retake, sac: m.sac, check: m.check});
+  j.b = b; j.sure = !!(prev && (prev.sure ?? true)); j.acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * j.loss) - 2.1669));
   Object.defineProperty(a, 'j', {value: j, configurable: true, writable: true}); return j;
 }
 // Game accuracy: 70% plain mean, 30% harmonic mean (which single disasters pull down). Matches a real chess.com review.
