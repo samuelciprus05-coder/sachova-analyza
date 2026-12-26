@@ -329,7 +329,7 @@ $('form').onsubmit = async e => {
 };
 
 /* ---------- chess.com import (only when self-hosted) ---------- */
-const get = async url => { const r = await fetch(url); if (!r.ok) throw r; return r.json() };
+const get = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw r; return r.json() };
 const months = async u => (await get(`https://api.chess.com/pub/player/${encodeURIComponent(u.toLowerCase())}/games/archives`)).archives.reverse();
 async function findGame(id, user) {
   for (const a of (await months(user)).slice(0, 12)) { const x = (await get(a)).games.find(q => q.url.endsWith('/' + id)); if (x) return x }
@@ -352,6 +352,24 @@ $('load').onclick = async () => {
   } catch (e) { box.textContent = ''; $('err').textContent = e.status === 404 ? 'Taký hráč na chess.com nie je.' : 'chess.com neodpovedá. Skús to znova alebo vlož PGN.' }
 };
 
+// The newest finished game of the saved player. auto: runs by itself, so it stays quiet and skips a game it already opened
+let busy = false;
+async function latest(auto) {
+  const u = store.get('sa-user', '').toLowerCase(), ask = m => { if (!auto) { $('open').click(); $('err').textContent = m } };
+  if (!u) { ask('Napíš hore svoje meno na chess.com a ťukni na Načítať partie. Nabudúce sa posledná partia otvorí sama.'); return $('user').focus() }
+  if (busy) return; busy = true; $('last').textContent = 'Hľadám…';
+  try {
+    let x; for (const a of (await months(u)).slice(0, 3)) {
+      x = (await get(a)).games.filter(q => q.rules === 'chess' && q.pgn).sort((p, q) => q.end_time - p.end_time)[0]; if (x) break;
+    }
+    if (!x) return ask('Za posledné mesiace som nenašiel žiadnu dohranú partiu.');
+    if (auto && (x.url === store.get('sa-last', '') || $('dlg').open)) return;
+    openGame(x.pgn, {flip: x.black.username.toLowerCase() === u}); store.set('sa-last', x.url);
+  } catch (e) { ask(e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav meno hore.' : 'chess.com neodpovedá. Skús to o chvíľu znova.') }
+  finally { busy = false; $('last').textContent = 'Posledná partia' }
+}
+$('last').hidden = hosted; $('last').onclick = () => latest(false);
+
 /* ---------- start ---------- */
 const ro = new ResizeObserver(() => g && graph(g.m.map((_, i) => judged(i)))); ro.observe($('graph'));
 ready = eng.init();
@@ -366,4 +384,6 @@ const boot = (d = {}) => {
   catch { openGame(SAMPLE, {sample: true, ms: 250}) }
 };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
+if (!hosted && store.get('sa-user', '')) latest(true);
+if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', '')) latest(true) });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
