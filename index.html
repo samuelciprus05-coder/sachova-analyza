@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<header><h1>Šachová analýza</h1><button id="ver" aria-label="Skontrolovať aktualizáciu"></button><p id="players"></p><div id="acts"><button id="last" class="cta" hidden>Posledná partia</button><button id="paste" hidden>Vložiť a analyzovať</button><button id="open">Nová partia</button></div></header>
+<header><h1>Šachová analýza</h1><button id="ver" aria-label="Skontrolovať aktualizáciu"></button><p id="players"></p><div id="acts"><button id="last" class="cta" hidden>Posledná partia</button><button id="mine" hidden>Moje partie</button><button id="paste" hidden>Vložiť a analyzovať</button><button id="open">Nová partia</button></div></header>
 <main>
 <section id="left" aria-label="Šachovnica">
   <div class="who" id="top"></div>
@@ -37,9 +37,6 @@
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg"><form id="form">
   <h2>Nová partia</h2>
-  <div id="import" hidden><label for="user">Tvoje meno na chess.com</label>
-    <div class="row"><input id="user" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="load">Načítať partie</button></div>
-    <div id="games"></div></div>
   <label for="pgn">Odkaz na partiu alebo PGN</label>
   <textarea id="pgn" rows="6" spellcheck="false" placeholder="https://www.chess.com/game/… alebo 1. e4 e5 2. Nf3 …"></textarea>
   <p class="hint" id="hint">Vlož celý zdieľaný text z chess.com, aj s menami hráčov.</p>
@@ -49,5 +46,11 @@
   <div class="row"><button class="cta">Analyzovať</button><button type="button" id="close">Zavrieť</button></div>
   <div id="saved"></div>
 </form></dialog>
+<dialog id="hist"><h2>Moje partie</h2>
+  <form id="who"><label for="user">Meno na chess.com</label>
+  <div class="row"><input id="user" autocomplete="off" autocapitalize="none" spellcheck="false"><button id="load">Načítať partie</button></div></form>
+  <p id="herr" role="alert"></p><p id="tally"></p><div id="games"></div>
+  <div class="row"><button id="more" hidden>Staršie partie</button><button id="hclose">Zavrieť</button></div>
+</dialog>
 <script type="module" src="app.js"></script>
 </body></html>
