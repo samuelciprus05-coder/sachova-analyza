@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 19;                         // raise with every release: open apps compare it with the one online
+const VERSION = 20;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -401,7 +401,7 @@ async function more() {
     while (h.q.length < 30 && h.arch.length) {
       h.q.push(...(await get(h.arch[0])).games.filter(x => x.rules === 'chess').sort((x, y) => y.end_time - x.end_time)); h.arch.shift();
     }
-    if (h !== H) return; if (!store.get('sa-user', '')) store.set('sa-user', h.u); const saved = store.get('sa-games', []);
+    h.top ??= h.q[0]?.end_time; if (h !== H) return; if (!store.get('sa-user', '')) store.set('sa-user', h.u); const saved = store.get('sa-games', []);
     for (const x of h.q.splice(0, 30)) {
       const black = x.black.username.toLowerCase() === h.u, [me, op] = black ? [x.black, x.white] : [x.white, x.black];
       const k = me.result === 'win' ? 0 : op.result === 'win' ? 1 : 2, s = saved.find(y => y.pgn === x.pgn), acc = s?.acc?.[+black]; h.n[k]++;
@@ -416,12 +416,13 @@ async function more() {
     const all = h.n[0] + h.n[1] + h.n[2];
     $('tally').textContent = all ? `Zobrazených ${all}: výhry ${h.n[0]}, prehry ${h.n[1]}, remízy ${h.n[2]}` : 'Žiadne partie sa nenašli.';
     $('more').hidden = !h.q.length && !h.arch.length;
+    if (!h.asked) { h.asked = true; const t = await missing(h.u, h.top ?? 0); if (t && h === H) $('late').textContent = `chess.com eviduje novšiu partiu z ${clock(t)}, ale jej ťahy ešte nezverejnil. Skús Načítať partie neskôr.` }
   } catch (e) {
     if (h !== H) return;
     $('herr').textContent = e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav meno.' : 'chess.com neodpovedá. Skús to o chvíľu znova. Už rozobraté partie nájdeš v okne Nová partia.'; $('more').hidden = e.status === 404;
   } finally { if (h === H) { $('more').disabled = false; $('more').textContent = 'Staršie partie' } }
 }
-function historyOf(u) { H = {u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = ''; if (H.u) more() }
+function historyOf(u) { H = {u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = $('late').textContent = ''; if (H.u) more() }
 $('mine').hidden = hosted; $('mine').onclick = () => { $('user').value = store.get('sa-user', ''); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
 function welcome() { $('hist').showModal(); $('tally').textContent = 'Vitaj! Napíš svoje meno na chess.com a uvidíš svoje partie. Stačí raz, zmeniť ho môžeš v nastaveniach (ozubené koliesko).' }
 $('who').onsubmit = e => { e.preventDefault(); $('user').blur(); historyOf($('user').value) };
@@ -430,21 +431,38 @@ $('more').onclick = more; $('hclose').onclick = () => $('hist').close();
 // The newest finished game of the saved player. auto 'start' always shows it, 'return' only one not opened yet; false is the button
 const busyDialog = () => $('dlg').open || $('hist').open || $('set').open;
 let busy = false;
+// chess.com updates a player's statistics at once but the list of games sometimes later.
+// Returns the time of a game that is already counted there and still missing from the list.
+const clock = t => new Date(t * 1000).toLocaleString('sk', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'});
+async function missing(u, newest) {
+  try {
+    const s = await get(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/stats`);
+    const t = Math.max(0, ...['chess_daily', 'chess_rapid', 'chess_blitz', 'chess_bullet'].map(k => s[k]?.last?.date ?? 0));
+    return t > newest + 60 ? t : 0;
+  } catch { return 0 }
+}
+let again = 0, tries = 0;
+function retry() {                   // look once a minute, for half an hour at most
+  clearTimeout(again); if (tries++ < 30) again = setTimeout(() => document.hidden ? 0 : latest('retry'), 60000);
+}
 async function latest(auto) {
   const u = store.get('sa-user', '').toLowerCase(), ask = m => { if (!auto) toast(m) };
   if (!u) { if (!auto) welcome(); return }
-  if (busy) return; busy = true; $('last').textContent = 'Hľadám…';
+  if (busy) return; busy = true; clearTimeout(again); if (auto !== 'retry') tries = 0; $('last').textContent = 'Hľadám…';
   try {
-    let x; for (const a of (await months(u)).slice(0, 3)) {
-      x = (await get(a)).games.filter(q => q.rules === 'chess' && played(q)).sort((p, q) => q.end_time - p.end_time)[0]; if (x) break;
+    let x, newest = 0; for (const a of (await months(u)).slice(0, 3)) {
+      const all = (await get(a)).games; newest = Math.max(newest, ...all.map(q => q.end_time));
+      x = all.filter(q => q.rules === 'chess' && played(q)).sort((p, q) => q.end_time - p.end_time)[0]; if (x) break;
     }
     if (!x) return ask('Za posledné mesiace som nenašiel žiadnu dohranú partiu.');
-    const me = x.black.username.toLowerCase() === u, when = new Date(x.end_time * 1000).toLocaleString('sk', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'});
+    const me = x.black.username.toLowerCase() === u, when = clock(x.end_time), late = await missing(u, newest);
+    const wait = late ? `Novšiu partiu (${clock(late)}) chess.com ešte nezverejnil. Skúšam to každú minútu.` : ''; if (late) retry();
     const what = `${(me ? x.white : x.black).username}, dohraná ${when}`;
-    if (auto && (busyDialog() || (auto === 'return' && x.url === store.get('sa-last', '')))) return;
-    if (g?.pgn === x.pgn) { store.set('sa-last', x.url); if (!auto) toast(`Toto je najnovšia partia, ktorú chess.com zverejnil: ${what}.`); return }
-    openGame(x.pgn, {flip: me}); store.set('sa-last', x.url); toast(`Posledná partia: ${what}`);
-  } catch (e) { ask(e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav ho v nastaveniach (ozubené koliesko).' : 'chess.com neodpovedá. Skús to o chvíľu znova.') }
+    if (auto && (busyDialog() || (auto !== 'start' && x.url === store.get('sa-last', '')))) return auto === 'return' && wait && toast(wait);
+    if (auto === 'retry' && (ply || line.length)) return toast(`Nová partia je tu: ${what}. Ťukni na Posledná partia.`);
+    if (g?.pgn === x.pgn) { store.set('sa-last', x.url); if (wait || !auto) toast(wait || `Toto je najnovšia partia, ktorú chess.com zverejnil: ${what}.`); return }
+    openGame(x.pgn, {flip: me}); store.set('sa-last', x.url); toast(wait || `Posledná partia: ${what}`);
+  } catch (e) { if (auto === 'retry') retry(); ask(e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav ho v nastaveniach (ozubené koliesko).' : 'chess.com neodpovedá. Skús to o chvíľu znova.') }
   finally { busy = false; $('last').textContent = 'Posledná partia' }
 }
 $('last').hidden = hosted; $('last').onclick = () => latest(false);
@@ -465,7 +483,7 @@ const boot = (d = {}) => {
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
 // A Home Screen app can stay open for days, so reload when it is reopened and a newer version is online
 const online = async () => +(await (await fetch('app.js?check', {cache: 'no-store'})).text()).match(/VERSION = (\d+)/)[1];
-let hide; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true }, 4000) };
+let hide; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true }, 6000) };
 $('ver').textContent = 'verzia ' + VERSION; $('ver').hidden = hosted;
 $('ver').onclick = async () => {
   try { const v = await online(); if (v > VERSION) { toast(`Sťahujem verziu ${v}…`); location.reload() } else toast(`Máš najnovšiu verziu (${VERSION}).`) }
