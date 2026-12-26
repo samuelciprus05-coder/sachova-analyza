@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<header><h1>Šachová analýza</h1><p id="players"></p><div id="acts"><button id="last" class="cta" hidden>Posledná partia</button><button id="paste" hidden>Vložiť a analyzovať</button><button id="open">Nová partia</button></div></header>
+<header><h1>Šachová analýza</h1><button id="ver" aria-label="Skontrolovať aktualizáciu"></button><p id="players"></p><div id="acts"><button id="last" class="cta" hidden>Posledná partia</button><button id="paste" hidden>Vložiť a analyzovať</button><button id="open">Nová partia</button></div></header>
 <main>
 <section id="left" aria-label="Šachovnica">
   <div class="who" id="top"></div>
@@ -34,6 +34,7 @@
 </section>
 </main>
 <footer><p>Presnosť a rating partie sú odhady podľa Stockfishu 19 Lite, čísla chess.com sa môžu líšiť. Rating potrebuje aspoň päť ťahov mimo teórie. Engine: Stockfish.js (<a href="https://github.com/nmrugg/stockfish.js">zdroj</a>, <a href="stockfish-license.txt">GPL</a>). Pravidlá: chess.js. Figúrky: Cburnett a Rfc1394, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Otvorenia: lichess-org/chess-openings.</p></footer>
+<div id="toast" role="status" hidden></div>
 <dialog id="dlg"><form id="form">
   <h2>Nová partia</h2>
   <div id="import" hidden><label for="user">Tvoje meno na chess.com</label>

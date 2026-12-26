@@ -2,6 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
+const VERSION = 10;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -390,12 +391,21 @@ const boot = (d = {}) => {
 };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
 // A Home Screen app can stay open for days, so reload when it is reopened and a newer version is online
-const version = async () => { try { return (await fetch('app.js', {method: 'HEAD', cache: 'no-store'})).headers.get('last-modified') } catch {} };
-const loaded = hosted ? null : version();
-if (!hosted) document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) return; const a = await loaded, b = await version();
-  if (a && b && a !== b && g?.done && !$('dlg').open) location.reload();
-});
+const online = async () => +(await (await fetch('app.js?check', {cache: 'no-store'})).text()).match(/VERSION = (\d+)/)[1];
+let hide; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true }, 4000) };
+$('ver').textContent = 'verzia ' + VERSION; $('ver').hidden = hosted;
+$('ver').onclick = async () => {
+  try { const v = await online(); if (v > VERSION) { toast(`Sťahujem verziu ${v}…`); location.reload() } else toast(`Máš najnovšiu verziu (${VERSION}).`) }
+  catch { toast('Teraz sa to nedá overiť. Skontroluj internet.') }
+};
+if (!hosted) {
+  if (store.get('sa-ver', VERSION) < VERSION) toast(`Aplikácia sa aktualizovala na verziu ${VERSION}.`);
+  store.set('sa-ver', VERSION);
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) return;
+    try { if (await online() > VERSION && g?.done && !$('dlg').open) location.reload() } catch {}
+  });
+}
 if (!hosted && store.get('sa-user', ME)) latest(true);
 if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', ME)) latest(true) });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
