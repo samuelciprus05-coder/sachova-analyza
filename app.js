@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 11;                         // raise with every release: open apps compare it with the one online
+const VERSION = 12;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -358,7 +358,7 @@ $('load').onclick = async () => {
   } catch (e) { box.textContent = ''; $('err').textContent = e.status === 404 ? 'Taký hráč na chess.com nie je.' : 'chess.com neodpovedá. Skús to znova alebo vlož PGN.' }
 };
 
-// The newest finished game of the saved player. auto: runs by itself, so it stays quiet and skips a game it already opened
+// The newest finished game of the saved player. auto 'start' always shows it, 'return' only one not opened yet; false is the button
 let busy = false;
 async function latest(auto) {
   const u = store.get('sa-user', ME).toLowerCase(), ask = m => { if (!auto) { $('open').click(); $('err').textContent = m } };
@@ -369,8 +369,11 @@ async function latest(auto) {
       x = (await get(a)).games.filter(q => q.rules === 'chess' && q.pgn).sort((p, q) => q.end_time - p.end_time)[0]; if (x) break;
     }
     if (!x) return ask('Za posledné mesiace som nenašiel žiadnu dohranú partiu.');
-    if (auto && (x.url === store.get('sa-last', '') || $('dlg').open)) return;
-    openGame(x.pgn, {flip: x.black.username.toLowerCase() === u}); store.set('sa-last', x.url);
+    const me = x.black.username.toLowerCase() === u, when = new Date(x.end_time * 1000).toLocaleString('sk', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'});
+    const what = `${(me ? x.white : x.black).username}, dohraná ${when}`;
+    if (auto && ($('dlg').open || (auto === 'return' && x.url === store.get('sa-last', '')))) return;
+    if (g?.pgn === x.pgn) { store.set('sa-last', x.url); if (!auto) toast(`Toto je najnovšia partia, ktorú chess.com zverejnil: ${what}.`); return }
+    openGame(x.pgn, {flip: me}); store.set('sa-last', x.url); toast(`Posledná partia: ${what}`);
   } catch (e) { ask(e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav meno hore.' : 'chess.com neodpovedá. Skús to o chvíľu znova.') }
   finally { busy = false; $('last').textContent = 'Posledná partia' }
 }
@@ -406,7 +409,7 @@ if (!hosted) {
     try { if (await online() > VERSION && g?.done && !$('dlg').open) location.reload() } catch {}
   });
 }
-if (!hosted && store.get('sa-user', ME)) latest(true);
-if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', ME)) latest(true) });
+if (!hosted && store.get('sa-user', ME)) latest('start');
+if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', ME)) latest('return') });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('dblclick', e => e.preventDefault());
