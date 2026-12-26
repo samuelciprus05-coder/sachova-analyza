@@ -308,7 +308,7 @@ $('paste').onclick = async () => {
   $('pgn').value = t; $('form').requestSubmit();
 };
 $('close').onclick = () => $('dlg').close();
-$('speed').value = store.get('sa-speed', '700'); $('speed').onchange = () => store.set('sa-speed', $('speed').value);
+$('speed').value = store.get('sa-speed', '2000'); $('speed').onchange = () => store.set('sa-speed', $('speed').value);
 const HOW = 'Otvor odkaz v Safari, na stránke partie ťukni na Zdieľať, prepni na PGN, skopíruj ho a vlož sem.';
 $('form').onsubmit = async e => {
   e.preventDefault(); const t = $('pgn').value.trim(), err = m => { $('err').textContent = m };
