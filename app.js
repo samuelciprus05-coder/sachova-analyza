@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 16;                         // raise with every release: open apps compare it with the one online
+const VERSION = 17;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -10,7 +10,8 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 };
-const ME = 'nevieshrat';                 // chess.com player used until another name is entered
+// Until version 16 the player's name was built in; keep it for the app that already used it
+if (store.get('sa-ver', 99) < 17 && !store.get('sa-user', '')) store.set('sa-user', 'nevieshrat');
 const SAMPLE = `[White "Paul Morphy"]
 [Black "Vojvoda a gróf Isouard"]
 [Date "1858.??.??"]
@@ -377,7 +378,7 @@ const months = async u => (await get(`https://api.chess.com/pub/player/${encodeU
 async function findGame(id, user) {
   for (const a of (await months(user)).slice(0, 12)) { const x = (await get(a)).games.find(q => q.url.endsWith('/' + id)); if (x) return x }
 }
-if (hosted) $('hint').textContent = 'Odkaz nestačí, treba PGN. ' + HOW; $('user').value = store.get('sa-user', ME);
+if (hosted) $('hint').textContent = 'Odkaz nestačí, treba PGN. ' + HOW; $('user').value = store.get('sa-user', '');
 // History: every standard game of the player, newest first, 30 at a time
 let H = null;
 const TYPE = {bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Denná'}, RES = [['Výhra', '#81b64c'], ['Prehra', '#fa412d'], ['Remíza', '#8b8987']];
@@ -408,7 +409,8 @@ async function more() {
   } finally { if (h === H) { $('more').disabled = false; $('more').textContent = 'Staršie partie' } }
 }
 function historyOf(u) { H = {u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = ''; if (H.u) more() }
-$('mine').hidden = hosted; $('mine').onclick = () => { $('user').value = store.get('sa-user', ME); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
+$('mine').hidden = hosted; $('mine').onclick = () => { $('user').value = store.get('sa-user', ''); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
+function welcome() { $('hist').showModal(); $('tally').textContent = 'Vitaj! Napíš svoje meno na chess.com a uvidíš svoje partie. Stačí raz, appka si ho zapamätá.' }
 $('who').onsubmit = e => { e.preventDefault(); $('user').blur(); historyOf($('user').value) };
 $('more').onclick = more; $('hclose').onclick = () => $('hist').close();
 
@@ -416,7 +418,7 @@ $('more').onclick = more; $('hclose').onclick = () => $('hist').close();
 const busyDialog = () => $('dlg').open || $('hist').open;
 let busy = false;
 async function latest(auto) {
-  const u = store.get('sa-user', ME).toLowerCase(), ask = m => { if (!auto) { $('hist').showModal(); $('herr').textContent = m; $('user').value = u } };
+  const u = store.get('sa-user', '').toLowerCase(), ask = m => { if (!auto) { $('hist').showModal(); $('herr').textContent = m; $('user').value = u } };
   if (!u) { ask('Napíš svoje meno na chess.com a ťukni na Načítať partie.'); return }
   if (busy) return; busy = true; $('last').textContent = 'Hľadám…';
   try {
@@ -464,7 +466,7 @@ if (!hosted) {
     try { if (await online() > VERSION && g?.done && !busyDialog()) location.reload() } catch {}
   });
 }
-if (!hosted && store.get('sa-user', ME)) latest('start');
-if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', ME)) latest('return') });
+if (!hosted) store.get('sa-user', '') ? latest('start') : welcome();
+if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', '')) latest('return') });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('dblclick', e => e.preventDefault());
