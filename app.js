@@ -1,5 +1,6 @@
 import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
+import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -19,9 +20,9 @@ const SAMPLE = `[White "Paul Morphy"]
 // name, mark, colour
 const G = {
   brill: ['Brilantný', '!!', '#26c2a3'], great: ['Skvelý', '!', '#749bbf'], book: ['Knižný', '≡', '#d5a47d'],
-  best: ['Najlepší', '★', '#81b64c'], exc: ['Výborný', '✓', '#81b64c'], good: ['Dobrý', '✓', '#95b776'],
+  forced: ['Vynútený', '→', '#97af8b'], best: ['Najlepší', '★', '#81b64c'], exc: ['Výborný', '✓', '#81b64c'], good: ['Dobrý', '✓', '#95b776'],
   inacc: ['Nepresnosť', '?!', '#f7c631'], miss: ['Premárnená šanca', '×', '#ff7769'], mist: ['Chyba', '?', '#ffa459'], blun: ['Hrubá chyba', '??', '#fa412d']};
-const BAD = ['miss', 'mist', 'blun'], VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 99};
+const BAD = ['miss', 'mist', 'blun'];
 let book = {}; const key = fen => fen.split(' ').slice(0, 2).join(' ');
 
 /* ---------- engine ---------- */
@@ -69,7 +70,6 @@ const fail = () => { $('stext').textContent = 'Engine sa nepodarilo spustiť. Ob
 const eng = new Engine(); let ready;
 
 /* ---------- scores ---------- */
-const win = e => e.mate !== undefined ? (e.mate > 0 ? 100 : 0) : 100 / (1 + Math.exp(-0.00368208 * e.cp));
 const show = e => e.end ?? (e.mate !== undefined ? (e.mate < 0 ? '−' : '') + 'M' + Math.abs(e.mate)
   : (e.cp < 0 ? '−' : '+') + (Math.abs(e.cp) / 100).toFixed(1));
 function terminal(fen) {
@@ -85,7 +85,8 @@ const cur = () => line.length ? line.at(-1).after : fenAt(ply);
 
 function parse(pgn) {
   const c = new Chess(); c.loadPgn(pgn.trim());
-  const m = c.history({verbose: true}).map(x => ({san: x.san, from: x.from, to: x.to, lan: x.lan, color: x.color, before: x.before, after: x.after}));
+  const m = c.history({verbose: true}).map(x => ({san: x.san, from: x.from, to: x.to, lan: x.lan, color: x.color, before: x.before, after: x.after, retake: !!x.captured}));
+  m.forEach((x, i) => { const p = new Chess(x.before); x.only = p.moves().length === 1; x.check = p.isCheck(); x.retake = !!(x.retake && m[i - 1]?.took && m[i - 1].to === x.to); x.took = !!p.get(x.to) });
   if (!m.length) throw new Error('empty');
   const h = c.getHeaders();
   return {pgn, m, start: m[0].before, w: h.White || 'Biely', b: h.Black || 'Čierny', we: h.WhiteElo, be: h.BlackElo, res: h.Result || '*', ev: []};
@@ -131,55 +132,28 @@ async function lookup() {          // deeper look at the position on the board
   const ok = () => id === look && r === run;
   await eng.search(fen, 3000, 3, v => { if (ok()) { live = v; renderNote(); renderBar(); arrow() } }, ok);
 }
-// Would the opponent win material by capturing after this move? That makes it a sacrifice.
-function sacrifice(m) {
-  if (m.sac !== undefined) return m.sac;
-  const c = new Chess(m.after), b = new Chess(m.before), got = b.get(m.to) ? VAL[b.get(m.to).type] : 0; let most = 0;
-  for (const x of c.moves({verbose: true})) {
-    if (!x.captured || x.captured === 'p') continue;
-    c.move(x); const back = c.moves({verbose: true}).some(y => y.to === x.to); c.undo();
-    most = Math.max(most, VAL[x.captured] - (back ? VAL[x.piece] : 0));
-  }
-  return m.sac = most - got >= 2;
-}
-// Grade of move i (0-based), or null before it is analysed. Loss is in points of winning chance.
+// Grade of move i (0-based), or null before it is analysed
 function judged(i) {
   const a = g.ev[i], b = g.ev[i + 1], m = g.m[i]; if (!a || !b) return null;
   if (a.j?.b === b) return a.j;
-  const w = m.color === 'w', me = e => w ? win(e) : 100 - win(e), top = a.pv[0] === m.lan || b.end === 'mat';
-  const loss = top ? 0 : Math.max(0, me(a) - me(b)), alt = a.alt && me(a.alt);
-  const p = g.m[i - 1], pa = g.ev[i - 1], pLoss = p && pa ? (w ? win(a) - win(pa) : win(pa) - win(a)) : 0;
-  const retake = p && p.to === m.to && new Chess(p.before).get(p.to);
-  let k = top ? 'best' : loss < 2 ? 'exc' : loss < 5 ? 'good' : loss < 10 ? 'inacc' : loss < 20 ? 'mist' : 'blun';
-  if (loss < 10 && g.book > i) k = 'book';
-  else if (loss < 2 && a.alt && me(b) >= 50 && (alt < 97 || (b.mate !== undefined && a.alt.mate === undefined)) && sacrifice(m)) k = 'brill';
-  else if (top && b.end !== 'mat' && a.alt && me(a) - alt >= 10 && !retake) k = 'great';
-  else if (loss >= 10 && pLoss >= 10 && me(a) >= 60 && me(b) >= 40) k = 'miss';
-  const j = {b, loss, k, acc: Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 2.1669))};
+  m.sac ??= sacrifice(Chess, m);
+  const j = grade({white: m.color === 'w', before: a, after: b, alt: a.alt, top: a.pv[0] === m.lan, only: m.only, book: g.book > i,
+    prevLoss: i ? judged(i - 1)?.loss ?? 0 : 0, retake: m.retake, sac: m.sac, check: m.check});
+  j.b = b; j.acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * j.loss) - 2.1669));
   Object.defineProperty(a, 'j', {value: j, configurable: true, writable: true}); return j;
 }
-// Game accuracy: tense moments weigh more, and single disasters pull it down
+// Game accuracy: 70% plain mean, 30% harmonic mean (which single disasters pull down). Matches a real chess.com review.
 function accuracy(color, js) {
-  const W = g.ev.map(win), n = Math.max(2, Math.min(8, Math.round(g.m.length / 10))); let s = 0, t = 0, h = 0, c = 0;
-  js.forEach((j, i) => {
-    if (!j || g.m[i].color !== color) return;
-    const v = W.slice(Math.max(0, i + 1 - n), i + 2), mid = v.reduce((x, y) => x + y, 0) / v.length;
-    const wt = Math.max(.5, Math.min(12, Math.sqrt(v.reduce((x, y) => x + (y - mid) ** 2, 0) / v.length)));
-    s += j.acc * wt; t += wt; h += 1 / Math.max(1, j.acc); c++;
-  });
-  return c ? ((s / t + c / h) / 2).toFixed(1) : '–';
+  const v = js.filter((j, i) => j && g.m[i].color === color).map(j => j.acc), n = v.length;
+  return n ? (.7 * v.reduce((s, x) => s + x, 0) / n + .3 * n / v.reduce((s, x) => s + 1 / Math.max(1, x), 0)).toFixed(1) : '–';
 }
-
-// Rough playing strength in this game: average centipawn loss mapped to Elo by a rule of thumb,
-// pulled towards the player's own rating because one game is a small sample
+// Rough game rating: strength typical for this accuracy, averaged with the player's own rating, plus or minus the result
+const LEVEL = [[40, 100], [65, 200], [71, 350], [80, 1200], [90, 2100], [97, 2800], [100, 3100]];
 function rating(color, js, elo) {
-  const cp = e => e.mate !== undefined ? (e.mate > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, e.cp)); let sum = 0, n = 0;
-  js.forEach((j, i) => {
-    if (!j || j.k === 'book' || g.m[i].color !== color) return;
-    n++; if (j.loss) sum += Math.max(0, (cp(g.ev[i]) - cp(g.ev[i + 1])) * (color === 'w' ? 1 : -1));
-  });
-  if (n < 5) return '–';
-  let v = 3100 * Math.exp(-0.01 * sum / n); if (+elo) v += (elo - v) * 20 / (n + 20);
+  if (js.filter((j, i) => j && j.k !== 'book' && g.m[i].color === color).length < 5) return '–';
+  const x = Math.max(40, +accuracy(color, js)), k = Math.max(1, LEVEL.findIndex(l => l[0] >= x)), [p, q] = [LEVEL[k - 1], LEVEL[k]];
+  let v = p[1] + (x - p[0]) / (q[0] - p[0]) * (q[1] - p[1]); if (+elo) v = (v + +elo) / 2;
+  if (g.res === '1-0' || g.res === '0-1') v += (g.res === '1-0') === (color === 'w') ? 300 : -300;
   return Math.round(Math.max(100, Math.min(3200, v)) / 50) * 50;
 }
 
@@ -233,7 +207,8 @@ function why(j, i, best) {
   if (b.end === 'mat') return 'Šach mat.';
   if (j.k === 'book') return g.open + '.';
   if (j.k === 'brill') return 'Obetuje materiál a obeť vychádza.';
-  if (j.k === 'great') return 'Jediný ťah, ktorý drží výhodu alebo pozíciu.';
+  if (j.k === 'great') return 'Jediný naozaj dobrý ťah v tejto pozícii.';
+  if (j.k === 'forced') return 'Iný možný ťah nebol.';
   if (['best', 'exc', 'good'].includes(j.k)) return j.loss && best !== m.san ? `Engine by hral ${best}.` : '';
   if (a.mate * s > 0 && !(b.mate * s > 0)) o.push(`Prehliadnutý mat ${Math.abs(a.mate)}. ťahom.`);
   if (best && best !== m.san) o.push(`Lepšie bolo ${best}.`);
@@ -424,3 +399,4 @@ if (!hosted) document.addEventListener('visibilitychange', async () => {
 if (!hosted && store.get('sa-user', ME)) latest(true);
 if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', ME)) latest(true) });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+document.addEventListener('dblclick', e => e.preventDefault());
