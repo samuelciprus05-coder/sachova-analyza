@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 15;                         // raise with every release: open apps compare it with the one online
+const VERSION = 16;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -69,8 +69,8 @@ class Engine {
 }
 const fail = () => { $('stext').textContent = 'Engine sa nepodarilo spustiť. Obnov stránku a skús znova.' };
 const eng = new Engine(); let ready;
-// Extra engines grade several positions of a game at once: one per fast core, at most four
-const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)), DEPTH = 22;   // deeper adds time, not better grades
+// Extra engines grade several positions of a game at once: at most four
+const CREW = Math.max(1, Math.min(4, navigator.hardwareConcurrency || 4)), DEPTH = 18;   // deeper adds time, not better grades
 const pool = [{e: eng, get up() { return ready }}];
 function crew() { while (pool.length < CREW) { const e = new Engine(); pool.push({e, up: e.init()}); pool.at(-1).up.catch(() => {}) } return pool }
 
@@ -115,24 +115,38 @@ function keep(x) {                  // the 100 newest analyses; fewer when the b
   let l = [x, ...store.get('sa-games', []).filter(y => y.pgn !== x.pgn)].slice(0, 100);
   while (l.length) try { return localStorage.setItem('sa-games', JSON.stringify(l)) } catch { l = l.slice(0, l.length >> 1) }
 }
+function doubtful(game) {            // positions around moves whose quick grade is not clear-cut
+  const s = new Set();
+  game.m.forEach((m, i) => {
+    const j = judged(i), a = game.ev[i], me = e => m.color === 'w' ? win(e) : 100 - win(e);
+    const clear = j.k === 'book' || j.k === 'forced' || j.loss > 35 || (j.loss < 1 && !m.sac && !(a.alt && a.pv[0] === m.lan && Math.abs(me(a) - me(a.alt) - 8) < 4));
+    if (!clear) for (const p of [i, i + 1]) if (!(game.ev[p].d >= DEPTH) && !game.ev[p].end) s.add(p);
+  });
+  return [...s].sort((x, y) => x - y);
+}
 async function analyse(ms) {
   const id = ++run, game = g, n = g.m.length + 1; look++; pool.forEach(p => p.e.stop());
   if (game.ev.filter(Boolean).length < n) {
     $('prog').hidden = false; $('stext').textContent = 'Spúšťam engine…';
     try { await ready } catch { return fail() }
-    let next = 0, done = 0;
-    const work = async ({e: engine, up}) => {
-      try { await up } catch { return }                       // an extra engine that will not start is simply not used
-      while (id === run && next < n) {
-        const i = next++, fen = i ? game.m[i - 1].after : game.start;
-        const e = terminal(fen) ?? two(await engine.search(fen, ms, 2, null, () => id === run, DEPTH));
-        if (id !== run) return;
-        game.ev[i] = e ?? {cp: 0, pv: []}; done++;
-        $('stext').textContent = `Rozobraté ${Math.min(done, n - 1)} z ${n - 1} ťahov`; $('prog').value = done / n;
-        renderPanel(); if (i === ply || i === ply - 1) renderBoard();
-      }
+    // A fast look at every position first, then full time only where a grade could still change
+    const pass = async (list, time, label) => {
+      let next = 0, done = 0, drawn = 0;
+      await Promise.all(crew().map(async ({e: engine, up}) => {
+        try { await up } catch { return }                     // an extra engine that will not start is simply not used
+        while (id === run && next < list.length) {
+          const i = list[next++], fen = i ? game.m[i - 1].after : game.start;
+          const e = terminal(fen) ?? two(await engine.search(fen, time, 2, null, () => id === run, DEPTH));
+          if (id !== run) return;
+          if (e || !game.ev[i]) game.ev[i] = e ?? {cp: 0, pv: []};
+          done++; $('stext').textContent = `${label} ${done} z ${list.length}`; $('prog').value = done / list.length;
+          if (performance.now() - drawn > 250) { drawn = performance.now(); renderPanel() }
+          if (i === ply || i === ply - 1) renderBoard();
+        }
+      }));
     };
-    await Promise.all(crew().map(work)); if (id !== run) return;
+    await pass([...Array(n).keys()].filter(i => !game.ev[i]), ms / 5, 'Rýchly rozbor'); if (id !== run) return;
+    renderPanel(); await pass(doubtful(game), ms * .6, 'Spresňujem'); if (id !== run) return;
     if (!game.sample) keep({pgn: game.pgn, ev: game.ev.map(e => ({...e, pv: e.pv.slice(0, 8)})), acc: ['w', 'b'].map(c => accuracy(c, game.m.map((_, i) => judged(i))))});
   }
   $('prog').hidden = true; $('stext').textContent = 'Rozbor hotový'; g.done = true; render(); lookup();
@@ -142,8 +156,14 @@ async function lookup() {          // deeper look at the position on the board
   const id = ++look, r = run, fen = cur(); eng.stop(); live = [];
   if (terminal(fen)) return renderNote();
   try { await ready } catch { return fail() }
-  const ok = () => id === look && r === run;
-  await eng.search(fen, 3000, 3, v => { if (ok()) { live = v; renderNote(); renderBar(); arrow() } }, ok);
+  const ok = () => id === look && r === run, known = line.length ? 0 : Math.min(g.ev[ply]?.d ?? 0, 16);
+  await new Promise(t => setTimeout(t, 200)); if (!ok()) return;             // skip positions that are only passed through
+  // Shallow guesses would make the arrow jump, so show nothing until the search is as deep as what is already known
+  let last = 0; const put = v => { live = v; last = performance.now(); renderNote(); renderBar(); arrow() };
+  const v = await eng.search(fen, 3000, 3, v => {
+    if (!ok() || v[0].d < Math.max(12, known) || performance.now() - last < 400) return; put(v);
+  }, ok, 20);
+  if (ok() && v.length && (v[0].d >= known || !now())) put(v);
 }
 // Grade of move i (0-based), or null before it is analysed
 function judged(i) {
@@ -257,9 +277,13 @@ function renderPanel() {
   let h = '', off = g.m[0].color === 'b' ? 1 : 0;
   g.m.forEach((m, i) => {
     if (!((i + off) % 2) || !i) h += `<span>${((i + off) >> 1) + 1}.</span>` + (off && !i ? '<span>…</span>' : '');
-    const j = js[i]; h += `<button data-p="${i + 1}" class="${i + 1 === ply ? 'on' : ''}">${m.san}${j && G[j.k][1] ? `<em style="--c:${G[j.k][2]}">${G[j.k][1]}</em>` : ''}</button>`;
+    const j = js[i]; h += `<button data-p="${i + 1}" >${m.san}${j && G[j.k][1] ? `<em style="--c:${G[j.k][2]}">${G[j.k][1]}</em>` : ''}</button>`;
   });
-  $('moves').innerHTML = h; $('opening').textContent = g.open; graph(js); renderNote();
+  $('moves').innerHTML = h; $('opening').textContent = g.open; graph(js); cursor(); renderNote();
+}
+function cursor() {                  // the part of the panel that follows the board
+  $('moves').querySelector('.on')?.classList.remove('on'); $('moves').querySelector(`[data-p="${ply}"]`)?.classList.add('on');
+  const c = $('cursor'), x = ply / g.m.length * ($('graph').clientWidth || 400); c?.setAttribute('x1', x); c?.setAttribute('x2', x);
 }
 function graph(js) {
   const s = $('graph'), W = s.clientWidth || 400, H = 110, n = g.m.length, x = i => i / n * W, y = e => H - win(e) / 100 * H;
@@ -268,11 +292,11 @@ function graph(js) {
   s.innerHTML = (p.length ? `<path fill="#fff" d="M0,${H} ${p.map(q => 'L' + q).join(' ')} L${p.at(-1)[0]},${H}Z"/>` : '')
     + `<line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#8b8987"/>`
     + js.map((j, i) => ['brill', ...BAD].includes(j?.k) ? `<circle cx="${x(i + 1)}" cy="${y(g.ev[i + 1])}" r="5" fill="${G[j.k][2]}" stroke="#262522"/>` : '').join('')
-    + `<line x1="${x(ply)}" x2="${x(ply)}" y2="${H}" stroke="#81b64c" stroke-width="3"/>`;
+    + `<line id="cursor" x1="${x(ply)}" x2="${x(ply)}" y2="${H}" stroke="#81b64c" stroke-width="3"/>`;
 }
-const render = () => { renderBoard(); renderPanel() };
-function go(p) { ply = Math.max(0, Math.min(g.m.length, p)); line = []; sel = null; live = []; render(); lookup() }
-const step = d => line.length && d < 0 ? (line.pop(), sel = null, live = [], render(), lookup()) : line.length ? 0 : go(ply + d);
+const render = () => { renderBoard(); renderPanel() }, move = () => { renderBoard(); cursor(); renderNote() };
+function go(p) { ply = Math.max(0, Math.min(g.m.length, p)); line = []; sel = null; live = []; move(); lookup() }
+const step = d => line.length && d < 0 ? (line.pop(), sel = null, live = [], move(), lookup()) : line.length ? 0 : go(ply + d);
 
 /* ---------- input ---------- */
 $('board').onclick = e => {
@@ -282,7 +306,7 @@ $('board').onclick = e => {
     try {
       const m = c.move({from: sel, to: s, promotion: 'q'}); sel = null;
       if (!line.length && g.m[ply]?.lan === m.lan) return go(ply + 1);
-      line.push({san: m.san, from: m.from, to: m.to, after: m.after}); live = []; render(); return lookup();
+      line.push({san: m.san, from: m.from, to: m.to, after: m.after}); live = []; move(); return lookup();
     } catch {}
   }
   const p = c.get(s); sel = p && p.color === c.turn() && s !== sel ? s : null; renderBoard();

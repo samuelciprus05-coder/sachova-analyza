@@ -14,7 +14,7 @@ export function grade(m) {
   if (m.only) return r('forced');
   // a sacrifice that keeps the advantage; being forced out of check is no sacrifice
   // 'left': a piece already under attack was left there on purpose; counted only while clearly winning
-  const sound = m.sac === 'left' ? a >= 95 && b >= 85 && loss < BOUNDS.inacc : m.sac && b >= 50 && loss < 6;
+  const sound = m.sac === 'left' ? a >= 95 && b >= 85 && loss < BOUNDS.inacc : m.sac && b >= 50 && loss < BOUNDS.inacc;
   if (sound && !m.check && !(had > 0 && (!has || mate(m.alt) > 0))) return r('brill');
   if (m.top) return r(m.alt && b >= 45 && a - me(m.alt) >= BOUNDS.inacc && !m.retake ? 'great' : 'best');
   if (had > 0 && had <= 2 && !(has > 0 && has <= had - 1)) return r('miss');          // let a mate in one or two go
