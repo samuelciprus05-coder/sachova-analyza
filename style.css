@@ -51,5 +51,6 @@ dialog button:not(.cta){background:#454341}dialog button:not(.cta):hover{backgro
 @media(max-width:820px),(orientation:portrait){main{grid-template-columns:minmax(0,1fr)}#left{position:static;justify-self:center;width:min(100%,62vh)}}
 @media(max-width:1000px){#players{order:3;flex:1 0 100%}#acts{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#copy{width:100%;margin-top:12px}
 #opening{margin:0 0 8px;color:var(--soft)}
 #acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}

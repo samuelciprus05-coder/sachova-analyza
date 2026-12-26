@@ -304,6 +304,14 @@ $('graph').onclick = e => { const r = $('graph').getBoundingClientRect(); go(Mat
 const NAV = {first: () => go(0), prev: () => step(-1), next: () => step(1), last: () => go(g.m.length)};
 document.querySelector('nav').onclick = e => NAV[e.target.dataset.go]?.();
 $('flip').onclick = () => { flip = !flip; renderBoard() };
+// Copies the PGN and every evaluation as text, for comparing with another analysis
+$('copy').onclick = async () => {
+  const e = v => v ? show(v) : '-', say = t => { $('copy').textContent = t; setTimeout(() => { $('copy').textContent = 'Kopírovať rozbor' }, 2500) };
+  if (!g.done) return say('Počkaj, kým sa rozbor dokončí');
+  const rows = g.m.map((m, i) => `${i + 1} ${m.san} ${judged(i).k} ${e(g.ev[i + 1])} best=${g.ev[i].pv[0] ?? '-'} ${e(g.ev[i])} alt=${e(g.ev[i].alt)} d=${g.ev[i].d ?? '-'}`);
+  try { await navigator.clipboard.writeText([g.pgn, '', $('summary').innerText.replace(/\s*\n\s*/g, '\n'), '', ...rows].join('\n')); say('Skopírované') }
+  catch { say('Kopírovanie sa nepodarilo') }
+};
 $('back').onclick = () => go(ply);
 document.addEventListener('keydown', e => {
   if ($('dlg').open) return;
