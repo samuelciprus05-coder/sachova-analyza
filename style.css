@@ -61,3 +61,4 @@ dialog button:not(.cta){background:#454341}dialog button:not(.cta):hover{backgro
 #herr{color:#ff9a8f;font-weight:600;margin:10px 0}#herr:empty{display:none}#tally{margin:12px 0 4px;color:var(--soft)}#more{flex:1}
 #gear{display:grid;place-items:center;width:44px;padding:0}#set .row{flex-wrap:wrap}
 nav button{padding-inline:4px}#toast{width:max-content}
+dialog:focus,dialog:focus-visible{outline:none}#games button:disabled{opacity:.6;cursor:default}

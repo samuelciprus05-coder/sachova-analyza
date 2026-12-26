@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 18;                         // raise with every release: open apps compare it with the one online
+const VERSION = 19;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -389,6 +389,8 @@ async function findGame(id, user) {
   for (const a of (await months(user)).slice(0, 12)) { const x = (await get(a)).games.find(q => q.url.endsWith('/' + id)); if (x) return x }
 }
 if (hosted) $('hint').textContent = 'Odkaz nestačí, treba PGN. ' + HOW; $('user').value = store.get('sa-user', '');
+// A game abandoned at once can come without moves; it is listed but cannot be analysed
+const played = x => /(^|\s)1\.\s*[a-hNO]/.test((x.pgn ?? '').replace(/^\[.*$/gm, ''));
 // History: every standard game of the player, newest first, 30 at a time
 let H = null;
 const TYPE = {bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Denná'}, RES = [['Výhra', '#81b64c'], ['Prehra', '#fa412d'], ['Remíza', '#8b8987']];
@@ -397,7 +399,7 @@ async function more() {
   try {
     h.arch ??= await months(h.u);
     while (h.q.length < 30 && h.arch.length) {
-      h.q.push(...(await get(h.arch[0])).games.filter(x => x.rules === 'chess' && x.pgn).sort((x, y) => y.end_time - x.end_time)); h.arch.shift();
+      h.q.push(...(await get(h.arch[0])).games.filter(x => x.rules === 'chess').sort((x, y) => y.end_time - x.end_time)); h.arch.shift();
     }
     if (h !== H) return; if (!store.get('sa-user', '')) store.set('sa-user', h.u); const saved = store.get('sa-games', []);
     for (const x of h.q.splice(0, 30)) {
@@ -405,8 +407,9 @@ async function more() {
       const k = me.result === 'win' ? 0 : op.result === 'win' ? 1 : 2, s = saved.find(y => y.pgn === x.pgn), acc = s?.acc?.[+black]; h.n[k]++;
       const b = document.createElement('button'), c = (t, n) => { const e = document.createElement('span'); e.className = n; e.textContent = t; b.append(e); return e };
       c(RES[k][0], 'res').style.background = RES[k][1]; c(`${op.username} (${op.rating})`, 'op');
-      c([black ? 'čierne' : 'biele', TYPE[x.time_class] ?? x.time_class, new Date(x.end_time * 1000).toLocaleString('sk', {day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'})].join(' · '), 'inf');
-      c(s ? acc && acc !== '–' ? acc + ' %' : 'rozobraté' : '', 'ac');
+      c([black ? 'čierne' : 'biele', TYPE[x.time_class] ?? x.time_class, ...([me.result, op.result].includes('abandoned') ? ['opustená'] : []), new Date(x.end_time * 1000).toLocaleString('sk', {day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'})].join(' · '), 'inf');
+      b.disabled = !played(x);
+      c(b.disabled ? 'bez ťahov' : s ? acc && acc !== '–' ? acc + ' %' : 'rozobraté' : '', 'ac');
       b.onclick = () => { try { openGame(x.pgn, {flip: black}); $('hist').close(); scrollTo(0, 0) } catch { $('herr').textContent = 'Túto partiu sa nedá otvoriť.' } };
       $('games').append(b);
     }
@@ -433,7 +436,7 @@ async function latest(auto) {
   if (busy) return; busy = true; $('last').textContent = 'Hľadám…';
   try {
     let x; for (const a of (await months(u)).slice(0, 3)) {
-      x = (await get(a)).games.filter(q => q.rules === 'chess' && q.pgn).sort((p, q) => q.end_time - p.end_time)[0]; if (x) break;
+      x = (await get(a)).games.filter(q => q.rules === 'chess' && played(q)).sort((p, q) => q.end_time - p.end_time)[0]; if (x) break;
     }
     if (!x) return ask('Za posledné mesiace som nenašiel žiadnu dohranú partiu.');
     const me = x.black.username.toLowerCase() === u, when = new Date(x.end_time * 1000).toLocaleString('sk', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'});
