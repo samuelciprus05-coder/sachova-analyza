@@ -414,6 +414,13 @@ const boot = (d = {}) => {
   catch { openGame(SAMPLE, {sample: true, ms: 250}) }
 };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
+// A Home Screen app can stay open for days, so reload when it is reopened and a newer version is online
+const version = async () => { try { return (await fetch('app.js', {method: 'HEAD', cache: 'no-store'})).headers.get('last-modified') } catch {} };
+const loaded = hosted ? null : version();
+if (!hosted) document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return; const a = await loaded, b = await version();
+  if (a && b && a !== b && g?.done && !$('dlg').open) location.reload();
+});
 if (!hosted && store.get('sa-user', ME)) latest(true);
 if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', ME)) latest(true) });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
