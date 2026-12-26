@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="sk"><head><meta charset="utf-8">
 <title>Šachová analýza</title>
-<meta name="claude:search" content="Chess game analyzer in Slovak. Paste a PGN from chess.com and a Stockfish engine in the browser grades every move, estimates a game rating, draws the evaluation graph, estimates accuracy and shows best moves on a board. Deep red page with a large pink and red chessboard. Similar to a game review or analysis board.">
+<meta name="claude:search" content="Chess game analyzer in Slovak. Paste a PGN from chess.com and a Stockfish engine in the browser grades every move, estimates a game rating, draws the evaluation graph, estimates accuracy and shows best moves on a board. Dark grey page with a large green and cream chessboard. Similar to a game review or analysis board.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Šach">
-<meta name="theme-color" content="#4a1022">
+<meta name="theme-color" content="#302e2b">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
@@ -15,7 +15,9 @@
 <header><h1>Šachová analýza</h1><p id="players"></p><div id="acts"><button id="last" class="cta" hidden>Posledná partia</button><button id="paste" hidden>Vložiť a analyzovať</button><button id="open">Nová partia</button></div></header>
 <main>
 <section id="left" aria-label="Šachovnica">
+  <div class="who" id="top"></div>
   <div id="stage"><div id="bar" role="img"><i></i><b></b></div><div id="board"></div></div>
+  <div class="who" id="bottom"></div>
   <nav aria-label="Prechádzanie partie">
     <button data-go="first" aria-label="Na začiatok">⏮︎</button><button data-go="prev" aria-label="Predošlý ťah">◀︎</button>
     <button data-go="next" aria-label="Ďalší ťah">▶︎</button><button data-go="last" aria-label="Na koniec">⏭︎</button>

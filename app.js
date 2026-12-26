@@ -18,9 +18,9 @@ const SAMPLE = `[White "Paul Morphy"]
 
 // name, mark, colour
 const G = {
-  brill: ['Brilantný', '!!', '#4fe0d0'], great: ['Skvelý', '!', '#8dbbff'], book: ['Knižný', '≡', '#d9b08c'],
-  best: ['Najlepší', '★', '#8fe388'], exc: ['Výborný', '', '#b9e88b'], good: ['Dobrý', '', '#d8dfa6'],
-  inacc: ['Nepresnosť', '?!', '#ffd34d'], miss: ['Premárnená šanca', '×', '#ff9d9d'], mist: ['Chyba', '?', '#ff9f4a'], blun: ['Hrubá chyba', '??', '#ff7a7a']};
+  brill: ['Brilantný', '!!', '#26c2a3'], great: ['Skvelý', '!', '#749bbf'], book: ['Knižný', '≡', '#d5a47d'],
+  best: ['Najlepší', '★', '#81b64c'], exc: ['Výborný', '✓', '#81b64c'], good: ['Dobrý', '✓', '#95b776'],
+  inacc: ['Nepresnosť', '?!', '#f7c631'], miss: ['Premárnená šanca', '×', '#ff7769'], mist: ['Chyba', '?', '#ffa459'], blun: ['Hrubá chyba', '??', '#fa412d']};
 const BAD = ['miss', 'mist', 'blun'], VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 99};
 let book = {}; const key = fen => fen.split(' ').slice(0, 2).join(' ');
 
@@ -183,6 +183,20 @@ function rating(color, js, elo) {
   return Math.round(Math.max(100, Math.min(3200, v)) / 50) * 50;
 }
 
+// Opening, middlegame, endgame: which third a move belongs to, and how well each side played it
+function phases(js) {
+  let ph = 0; const acc = {w: [[], [], []], b: [[], [], []]};
+  g.m.forEach((m, i) => {
+    const pieces = m.before.split(' ')[0].replace(/[^nbrqNBRQ]/g, '').length;
+    ph = Math.max(ph, pieces <= 6 ? 2 : i >= Math.max(16, g.book) || pieces <= 10 ? 1 : 0);
+    if (js[i]) acc[m.color][ph].push(js[i].acc);
+  });
+  const mark = v => { if (!v.length) return null; const x = v.reduce((p, q) => p + q, 0) / v.length;
+    return x >= 95 ? 'best' : x >= 88 ? 'exc' : x >= 78 ? 'good' : x >= 65 ? 'inacc' : x >= 50 ? 'mist' : 'blun' };
+  return ['Otvorenie', 'Stredná hra', 'Koncovka'].map((n, k) => [n, mark(acc.w[k]), mark(acc.b[k])]);
+}
+const icon = k => k ? `<i class="ic" title="${G[k][0]}" style="background:${G[k][2]}">${G[k][1]}</i>` : '–';
+
 /* ---------- drawing ---------- */
 const NAMES = {p: 'pešiak', n: 'jazdec', b: 'strelec', r: 'veža', q: 'dáma', k: 'kráľ'};
 const xy = s => { const x = s.charCodeAt(0) - 97, y = 8 - s[1]; return flip ? [7 - x, 7 - y] : [x, y] };
@@ -192,11 +206,13 @@ function renderBoard() {
   let h = '';
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
     const f = flip ? 7 - x : x, r = flip ? y + 1 : 8 - y, s = 'abcdefgh'[f] + r, p = c.get(s);
-    h += `<button data-s="${s}" aria-label="${s}${p ? ' ' + (p.color === 'w' ? 'biely ' : 'čierny ') + NAMES[p.type] : ''}" class="${(f + r) % 2 ? 'd' : ''} ${mv && (s === mv.from || s === mv.to) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.includes(s) ? 'to' : ''}">`
+    h += `<button data-s="${s}" aria-label="${s}${p ? ' ' + (p.color === 'w' ? 'biely ' : 'čierny ') + NAMES[p.type] : ''}" class="${(f + r) % 2 ? 'd' : ''} ${mv && (s === mv.from || s === mv.to) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.includes(s) ? 'to' : ''}"${j && mv && (s === mv.from || s === mv.to) ? ` style="--hl:${G[j.k][2]}"` : ''}>`
       + (x ? '' : `<small>${r}</small>`) + (y < 7 ? '' : `<small class="f">${'abcdefgh'[f]}</small>`)
       + (p ? `<svg viewBox="0 0 40 40"><use href="#${p.color + p.type}"/></svg>` : '')
       + (j && s === mv.to && G[j.k][1] ? `<span class="badge" style="background:${G[j.k][2]}">${G[j.k][1]}</span>` : '') + '</button>';
   }
+  const strip = c => `<i class="${c}"></i><b>${esc(c === 'w' ? g.w : g.b)}</b> ${esc(((c === 'w' ? g.we : g.be) || '').replace('?', ''))}`;
+  $('top').innerHTML = strip(flip ? 'w' : 'b'); $('bottom').innerHTML = strip(flip ? 'b' : 'w');
   $('board').innerHTML = h + '<svg id="arrow" viewBox="0 0 8 8"></svg>'; arrow(); renderBar();
 }
 const now = () => live[0] ?? (line.length ? terminal(cur()) : g.ev[ply]);
@@ -204,7 +220,7 @@ function arrow() {
   const u = now()?.pv?.[0], el = $('arrow'); if (!el) return; if (!u) { el.innerHTML = ''; return }
   const [a, b] = xy(u.slice(0, 2)), [c, d] = xy(u.slice(2, 4)), L = Math.hypot(c - a, d - b), ux = (c - a) / L, uy = (d - b) / L;
   const X = c + .5, Y = d + .5, p = (k, w) => `${X - ux * k - uy * w},${Y - uy * k + ux * w}`;
-  el.innerHTML = `<g fill="#1d0a10" stroke="#1d0a10" opacity=".62"><line x1="${a + .5 + ux * .25}" y1="${b + .5 + uy * .25}" x2="${X - ux * .4}" y2="${Y - uy * .4}" stroke-width=".15"/><polygon stroke="none" points="${X},${Y} ${p(.42, .24)} ${p(.42, -.24)}"/></g>`;
+  el.innerHTML = `<g fill="#81b64c" stroke="#81b64c" opacity=".85"><line x1="${a + .5 + ux * .25}" y1="${b + .5 + uy * .25}" x2="${X - ux * .4}" y2="${Y - uy * .4}" stroke-width=".15"/><polygon stroke="none" points="${X},${Y} ${p(.42, .24)} ${p(.42, -.24)}"/></g>`;
 }
 function renderBar() {
   const e = now(); $('bar').className = flip ? 'flip' : '';
@@ -233,15 +249,20 @@ function renderNote() {
     const i = ply - 1, j = judged(i), m = g.m[i], best = g.ev[i] && sans(m.before, g.ev[i].pv)[0];
     t = `${Math.ceil(ply / 2)}${m.color === 'w' ? '.' : '…'} ${m.san}` + (j ? `: ${j.k === 'blun' || j.k === 'mist' || j.k === 'inacc' || j.k === 'miss' ? G[j.k][0].toLowerCase() : G[j.k][0].toLowerCase() + ' ťah'}. ` + why(j, i, best) : ': čaká na rozbor');
   }
-  $('verdict').textContent = t; $('back').hidden = !line.length;
+  const jj = !line.length && ply ? judged(ply - 1) : null;
+  $('verdict').textContent = t; if (jj) $('verdict').insertAdjacentHTML('afterbegin', icon(jj.k) + ' '); $('back').hidden = !line.length;
   const v = live.length ? live : now() ? [now()] : [], fen = cur();
   $('lines').innerHTML = v.map(e => `<li><b>${show(e)}</b> ${sans(fen, e.pv).join(' ')}</li>`).join('');
 }
 function renderPanel() {
   const js = g.m.map((_, i) => judged(i)), side = c => js.filter((j, i) => j && g.m[i].color === c);
   const acc = c => accuracy(c, js);
-  $('summary').innerHTML = `<table><thead><tr><th>${esc(g.w)}</th><td></td><th>${esc(g.b)}</th></tr></thead><tbody><tr class="acc"><td>${acc('w')}</td><th>Presnosť v %</th><td>${acc('b')}</td></tr><tr class="acc"><td>${rating('w', js, g.we)}</td><th>Rating partie (odhad)</th><td>${rating('b', js, g.be)}</td></tr>`
-    + Object.entries(G).map(([k, q]) => `<tr><td>${side('w').filter(j => j.k === k).length}</td><th style="--c:${q[2]}">${q[1]} ${q[0]}</th><td>${side('b').filter(j => j.k === k).length}</td></tr>`).join('') + '</tbody></table>';
+  const n = (c, k) => side(c).filter(j => j.k === k).length;
+  $('summary').innerHTML = `<table><thead><tr><td></td><th>${esc(g.w)}</th><td></td><th>${esc(g.b)}</th></tr></thead><tbody>
+    <tr class="acc"><th>Presnosť</th><td><b class="wb">${acc('w')}</b></td><td></td><td><b class="bb">${acc('b')}</b></td></tr></tbody><tbody>`
+    + Object.entries(G).map(([k, q]) => `<tr style="--c:${q[2]}"><th>${q[0]}</th><td>${n('w', k)}</td><td>${icon(k)}</td><td>${n('b', k)}</td></tr>`).join('')
+    + `</tbody><tbody><tr class="acc"><th>Rating partie (odhad)</th><td><b class="wb">${rating('w', js, g.we)}</b></td><td></td><td><b class="bb">${rating('b', js, g.be)}</b></td></tr>`
+    + phases(js).map(([t, w, b]) => `<tr><th>${t}</th><td>${icon(w)}</td><td></td><td>${icon(b)}</td></tr>`).join('') + '</tbody></table>';
   const top = js.map((j, i) => ({j, i})).filter(x => BAD.includes(x.j?.k)).sort((a, b) => b.j.loss - a.j.loss).slice(0, 6).sort((a, b) => a.i - b.i);
   $('key').innerHTML = top.length ? '<h2>Kľúčové momenty</h2><div>' + top.map(({j, i}) => `<button data-p="${i + 1}" style="color:${G[j.k][2]}">${(i >> 1) + 1}${g.m[i].color === 'w' ? '.' : '…'} ${g.m[i].san} ${G[j.k][1]}</button>`).join('') + '</div>' : '';
   let h = '', off = g.m[0].color === 'b' ? 1 : 0;
@@ -255,10 +276,10 @@ function graph(js) {
   const s = $('graph'), W = s.clientWidth || 400, H = 110, n = g.m.length, x = i => i / n * W, y = e => H - win(e) / 100 * H;
   const p = g.ev.map((e, i) => [x(i), y(e)]);
   s.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  s.innerHTML = (p.length ? `<path fill="#fff1ea" d="M0,${H} ${p.map(q => 'L' + q).join(' ')} L${p.at(-1)[0]},${H}Z"/>` : '')
-    + `<line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#c4566a"/>`
-    + js.map((j, i) => ['brill', ...BAD].includes(j?.k) ? `<circle cx="${x(i + 1)}" cy="${y(g.ev[i + 1])}" r="5" fill="${G[j.k][2]}" stroke="#1d0a10"/>` : '').join('')
-    + `<line x1="${x(ply)}" x2="${x(ply)}" y2="${H}" stroke="#d99a00" stroke-width="3"/>`;
+  s.innerHTML = (p.length ? `<path fill="#fff" d="M0,${H} ${p.map(q => 'L' + q).join(' ')} L${p.at(-1)[0]},${H}Z"/>` : '')
+    + `<line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#8b8987"/>`
+    + js.map((j, i) => ['brill', ...BAD].includes(j?.k) ? `<circle cx="${x(i + 1)}" cy="${y(g.ev[i + 1])}" r="5" fill="${G[j.k][2]}" stroke="#262522"/>` : '').join('')
+    + `<line x1="${x(ply)}" x2="${x(ply)}" y2="${H}" stroke="#81b64c" stroke-width="3"/>`;
 }
 const render = () => { renderBoard(); renderPanel() };
 function go(p) { ply = Math.max(0, Math.min(g.m.length, p)); line = []; sel = null; live = []; render(); lookup() }
