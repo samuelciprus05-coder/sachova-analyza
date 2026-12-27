@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 28;                         // raise with every release: open apps compare it with the one online
+const VERSION = 29;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -423,7 +423,7 @@ async function more() {
   } finally { if (h === H) { $('more').disabled = false; $('more').textContent = 'Staršie partie' } }
 }
 function historyOf(u) { H = {u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = $('late').textContent = ''; if (H.u) more() }
-$('mine').hidden = hosted; $('mine').onclick = () => { $('user').value = store.get('sa-user', ''); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
+$('mine').hidden = $('fresh').hidden = hosted; $('fresh').onclick = () => latest(false); $('mine').onclick = () => { $('user').value = store.get('sa-user', ''); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
 function welcome() { $('hist').showModal(); $('tally').textContent = 'Vitaj! Napíš svoje meno na chess.com a uvidíš svoje partie. Stačí raz, zmeniť ho môžeš v nastaveniach (ozubené koliesko).' }
 $('who').onsubmit = e => { e.preventDefault(); $('user').blur(); historyOf($('user').value) };
 $('more').onclick = more; $('hclose').onclick = () => $('hist').close();
@@ -447,7 +447,7 @@ function retry() { clearTimeout(again); if (tries++ < 30) again = setTimeout(() 
 async function latest(auto) {
   const u = store.get('sa-user', '').toLowerCase(), ask = m => { if (!auto) toast(m) };
   if (!u) { if (!auto) welcome(); return }
-  if (busy) return; busy = true; clearTimeout(again); if (auto !== 'retry') tries = 0; $('last').textContent = 'Hľadám…';
+  if (busy) return; busy = true; clearTimeout(again); if (auto !== 'retry') tries = 0; $('last').textContent = 'Hľadám…'; $('fresh').classList.add('spin');
   try {
     let x, newest = 0; for (const a of (await months(u)).slice(0, 3)) {
       const all = (await get(a)).games; newest = Math.max(newest, ...all.map(q => q.end_time));
@@ -458,11 +458,11 @@ async function latest(auto) {
     const wait = late ? `Novšiu partiu (${clock(late)}) chess.com ešte neposlal. Skúšam to každú minútu.` : '';
     const what = `${(me ? x.white : x.black).username}, dohraná ${when}`;
     if (auto && (busyDialog() || (auto !== 'start' && x.url === store.get('sa-last', '')))) return auto === 'return' && wait && toast(wait);
-    if (auto === 'retry' && (ply || line.length)) return toast(`Nová partia je tu: ${what}. Ťukni na ↻ Posledná partia.`);
+    if (auto === 'retry' && (ply || line.length)) return toast(`Nová partia je tu: ${what}. Ťukni na Posledná partia.`);
     if (g?.pgn === x.pgn) { store.set('sa-last', x.url); if (auto !== 'retry' && (wait || !auto)) toast(wait || `Toto je najnovšia partia, ktorú chess.com zverejnil: ${what}. Novšiu hľadám každú minútu.`); return }
     openGame(x.pgn, {flip: me}); store.set('sa-last', x.url); toast(wait || `Posledná partia: ${what}`);
   } catch (e) { ask(e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav ho v nastaveniach (ozubené koliesko).' : 'chess.com neodpovedá. Skús to o chvíľu znova.') }
-  finally { busy = false; retry(); $('last').textContent = '↻ Posledná partia' }
+  finally { busy = false; $('fresh').classList.remove('spin'); retry(); $('last').textContent = 'Posledná partia' }
 }
 $('last').hidden = hosted; $('last').onclick = () => latest(false);
 
@@ -503,6 +503,14 @@ if (!hosted) {
   document.addEventListener('visibilitychange', back); addEventListener('pageshow', back); addEventListener('focus', back); addEventListener('online', back);
   setInterval(check, 300000); check();
 }
+// Pulling the page down from its top looks for a new game as well
+let pull = null;
+const dragged = e => pull && scrollY <= 0 && !busyDialog() ? e.touches[0].clientY - pull.y - 2 * Math.abs(e.touches[0].clientX - pull.x) : 0;
+const far = d => { $('pull').hidden = d < 24; $('pull').style.setProperty('--d', Math.min(d, 110) / 2 + 'px'); $('pull').classList.toggle('go', d >= 110) };
+addEventListener('touchstart', e => { pull = !hosted && e.touches.length === 1 && scrollY <= 0 ? {x: e.touches[0].clientX, y: e.touches[0].clientY} : null }, {passive: true});
+addEventListener('touchmove', e => { if (pull) far(dragged(e)) }, {passive: true});
+addEventListener('touchend', () => { const go = pull && !$('pull').hidden && $('pull').classList.contains('go'); pull = null; far(0); if (go) latest(false) });
+addEventListener('touchcancel', () => { pull = null; far(0) });
 if (!hosted) store.get('sa-user', '') ? latest('start') : welcome();
 if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', '')) latest('return') });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

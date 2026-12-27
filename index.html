@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="style.css">
 </head><body>
 <div id="update" role="status" hidden><span id="newver"></span><button id="upnow" class="cta">Aktualizovať</button><button id="uplater">Neskôr</button></div>
-<header><h1>Šachová analýza</h1><button id="ver" aria-label="Skontrolovať aktualizáciu"></button><p id="players"></p><div id="acts"><button id="last" class="cta" hidden>↻ Posledná partia</button><button id="mine" hidden>Moje partie</button><button id="paste" hidden>Vložiť a analyzovať</button><button id="open">Nová partia</button><button id="gear" aria-label="Nastavenia"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9" stroke-width="4" stroke-dasharray="3.6 3.47"/><circle cx="12" cy="12" r="5.5" stroke-width="4"/></svg></button></div></header>
+<header><h1>Šachová analýza</h1><button id="ver" aria-label="Skontrolovať aktualizáciu"></button><p id="players"></p><div id="acts"><button id="last" class="cta" hidden>Posledná partia</button><button id="fresh" aria-label="Obnoviť" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5"/></svg></button><button id="mine" hidden>Moje partie</button><button id="paste" hidden>Vložiť a analyzovať</button><button id="open">Nová partia</button><button id="gear" aria-label="Nastavenia"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9" stroke-width="4" stroke-dasharray="3.6 3.47"/><circle cx="12" cy="12" r="5.5" stroke-width="4"/></svg></button></div></header>
 <main>
 <section id="left" aria-label="Šachovnica">
   <div class="who" id="top"></div>
@@ -35,6 +35,7 @@
 </section>
 </main>
 <footer><p>Presnosť a rating partie sú odhady podľa Stockfishu 19 Lite, čísla chess.com sa môžu líšiť. Rating potrebuje aspoň päť ťahov mimo teórie. Engine: Stockfish.js (<a href="https://github.com/nmrugg/stockfish.js">zdroj</a>, <a href="stockfish-license.txt">GPL</a>). Pravidlá: chess.js. Figúrky: Cburnett a Rfc1394, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Otvorenia: lichess-org/chess-openings.</p></footer>
+<div id="pull" aria-hidden="true" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5"/></svg></div>
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg"><form id="form">
   <h2>Nová partia</h2>
