@@ -70,3 +70,7 @@ html{overscroll-behavior-y:contain}#pull{position:fixed;z-index:9;left:50%;top:0
 #last{min-width:143px}
 #games .foe,#games .foe:hover{background:#2c4f73}#games .foe .inf{color:#c9dcee}
 #load:disabled{opacity:.7}
+#right footer{padding:20px 0 0}
+@media(min-width:821px) and (min-height:600px) and (orientation:landscape){
+header{position:sticky;top:var(--up,0px);z-index:7;background:var(--bg);box-shadow:0 -80px 0 var(--bg)}main{padding-top:0}
+#left{top:calc(var(--up,0px) + var(--head,68px));width:min(100%,calc(100vh - var(--up,0px) - var(--head,68px) - 112px))}}

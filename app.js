@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 45;                         // raise with every release: open apps compare it with the one online
+const VERSION = 46;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -634,6 +634,9 @@ if (!hosted) {
   setInterval(check, 300000); check();
 }
 // Pulling the page down at its top, or up at its very end, looks for a new game as well
+// On a wide screen the header and the board stay in place; the style needs to know how tall the header is
+const heights = new ResizeObserver(() => { for (const [k, e] of [['--up', $('update')], ['--head', document.querySelector('header')]]) document.documentElement.style.setProperty(k, e.offsetHeight + 'px') });
+heights.observe($('update')); heights.observe(document.querySelector('header'));
 let pull = null;
 const edge = () => scrollY <= 0 ? 1 : scrollY + innerHeight >= document.documentElement.scrollHeight - 2 ? -1 : 0;
 const dragged = e => pull && edge() === pull.way && !busyDialog() ? pull.way * (e.touches[0].clientY - pull.y) - 2 * Math.abs(e.touches[0].clientX - pull.x) : 0;
