@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 24;                         // raise with every release: open apps compare it with the one online
+const VERSION = 25;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -174,13 +174,13 @@ function judged(i) {
   const prev = i ? judged(i - 1) : {loss: 0};
   const j = grade({white: m.color === 'w', before: a, after: b, alt: a.alt, top: a.pv[0] === m.lan, only: m.only, book: g.book > i,
     prevLoss: prev?.loss ?? 0, retake: m.retake, sac: m.sac, check: m.check});
-  j.b = b; j.sure = !!(prev && (prev.sure ?? true)); j.acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * j.loss) - 2.1669));
+  j.b = b; j.sure = !!(prev && (prev.sure ?? true)); j.acc = 100 * Math.exp(-0.05 * j.loss);
   Object.defineProperty(a, 'j', {value: j, configurable: true, writable: true}); return j;
 }
-// Game accuracy: 70% plain mean, 30% harmonic mean (which single disasters pull down). Matches a real chess.com review.
+// Game accuracy: 40% plain mean, 60% harmonic mean (which single disasters pull down). Fitted to two real chess.com reviews.
 function accuracy(color, js) {
   const v = js.filter((j, i) => j && g.m[i].color === color).map(j => j.acc), n = v.length;
-  return n ? (.7 * v.reduce((s, x) => s + x, 0) / n + .3 * n / v.reduce((s, x) => s + 1 / Math.max(1, x), 0)).toFixed(1) : '–';
+  return n ? (.4 * v.reduce((s, x) => s + x, 0) / n + .6 * n / v.reduce((s, x) => s + 1 / Math.max(5, x), 0)).toFixed(1) : '–';
 }
 // Rough game rating: strength typical for this accuracy, averaged with the player's own rating, plus or minus the result
 const LEVEL = [[40, 100], [65, 200], [71, 350], [80, 1200], [90, 2100], [97, 2800], [100, 3100]];
