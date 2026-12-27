@@ -67,3 +67,4 @@ dialog:focus,dialog:focus-visible{outline:none}#games button:disabled{opacity:.6
 #fresh[hidden],#pull[hidden]{display:none}.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
 html{overscroll-behavior-y:contain}#pull{position:fixed;z-index:9;left:50%;top:0;margin-left:-22px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:#454239;color:#aaa;box-shadow:0 4px 16px #0008;transform:translateY(var(--d,0))}#pull.go{background:var(--green,#81b64c);color:#fff}
 #pull.up{top:auto;bottom:0;transform:translateY(calc(-1*var(--d,0px)))}.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#last{min-width:143px}
