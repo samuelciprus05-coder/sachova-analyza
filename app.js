@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 22;                         // raise with every release: open apps compare it with the one online
+const VERSION = 23;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -481,10 +481,12 @@ const boot = (d = {}) => {
   catch { openGame(SAMPLE, {sample: true, ms: 250}) }
 };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
-// A Home Screen app can stay open for days, so reload when it is reopened and a newer version is online
+// A Home Screen app can stay open for days, so whenever it comes back it looks for a newer version and offers it
 const online = async () => +(await (await fetch('app.js?check', {cache: 'no-store'})).text()).match(/VERSION = (\d+)/)[1];
 let hide; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true }, 6000) };
 $('ver').textContent = 'verzia ' + VERSION; $('ver').hidden = hosted;
+const offer = v => { $('newver').textContent = `Je tu nová verzia ${v}.`; $('update').hidden = false };
+$('upnow').onclick = () => { $('upnow').textContent = 'Aktualizujem…'; location.reload() }; $('uplater').onclick = () => { $('update').hidden = true };
 $('ver').onclick = async () => {
   try { const v = await online(); if (v > VERSION) { toast(`Sťahujem verziu ${v}…`); location.reload() } else toast(`Máš najnovšiu verziu (${VERSION}).`) }
   catch { toast('Teraz sa to nedá overiť. Skontroluj internet.') }
@@ -492,10 +494,15 @@ $('ver').onclick = async () => {
 if (!hosted) {
   if (store.get('sa-ver', VERSION) < VERSION) toast(`Aplikácia sa aktualizovala na verziu ${VERSION}.`);
   store.set('sa-ver', VERSION);
-  document.addEventListener('visibilitychange', async () => {
-    if (document.hidden) return;
-    try { if (await online() > VERSION && g?.done && !busyDialog()) location.reload() } catch {}
-  });
+  let asking = false, asked = 0;
+  const check = async (left = 4) => {  // right after waking up the network may not be ready, so try again shortly
+    if (document.hidden || asking) return; asking = true; asked = Date.now(); let failed = false;
+    try { const v = await online(); if (v > VERSION) offer(v) } catch { failed = true }
+    asking = false; if (failed && left) setTimeout(check, 4000, left - 1);
+  };
+  const back = () => { if (Date.now() - asked > 3000) check() };
+  document.addEventListener('visibilitychange', back); addEventListener('pageshow', back); addEventListener('focus', back); addEventListener('online', back);
+  setInterval(check, 300000); check();
 }
 if (!hosted) store.get('sa-user', '') ? latest('start') : welcome();
 if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', '')) latest('return') });

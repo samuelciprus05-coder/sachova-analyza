@@ -63,3 +63,4 @@ dialog button:not(.cta){background:#454341}dialog button:not(.cta):hover{backgro
 nav button{padding-inline:4px}#toast{width:max-content}
 dialog:focus,dialog:focus-visible{outline:none}#games button:disabled{opacity:.6;cursor:default}
 #late{margin:4px 0 8px;color:#f7c631}#late:empty{display:none}
+#update{position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:#454239;font-weight:600;box-shadow:0 4px 16px #0008}#update[hidden]{display:none}#newver{flex:1}
