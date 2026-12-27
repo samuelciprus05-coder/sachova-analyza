@@ -56,13 +56,23 @@
   <p class="hint" data-en="Thorough is the most accurate but takes the longest. Applies to the next analyses.">Dôkladná je najpresnejšia, ale trvá najdlhšie. Platí pre ďalšie rozbory.</p>
   <label for="lang">Jazyk / Language</label>
   <select id="lang"><option value="sk">Slovenčina</option><option value="en">English</option></select>
-  <div class="row"><button class="cta" data-en="Save">Uložiť</button><button type="button" id="redo" data-en="Analyse this game again">Rozobrať túto partiu znova</button><button type="button" id="sclose" data-en="Close">Zavrieť</button></div>
+  <div class="row"><button class="cta" data-en="Save">Uložiť</button><button type="button" id="redo" data-en="Analyse this game again">Rozobrať túto partiu znova</button><button type="button" id="guide" data-en="How it works">Návod</button><button type="button" id="sclose" data-en="Close">Zavrieť</button></div>
 </form></dialog>
 <dialog id="hist"><div class="top"><h2 data-en="My games">Moje partie</h2><button type="button" id="fresh" aria-label="Obnoviť" data-en-label="Refresh"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5"/></svg></button></div>
   <form id="who"><label for="user" data-en="chess.com username">Meno na chess.com</label>
   <div class="row"><input id="user" autocomplete="off" autocapitalize="none" spellcheck="false"><button id="load" data-en="Load games">Načítať partie</button></div></form>
   <p id="herr" role="alert"></p><p id="tally"></p><p id="late"></p><div id="games"></div>
   <div class="row"><button id="more" hidden data-en="Older games">Staršie partie</button><button id="hclose" data-en="Close">Zavrieť</button></div>
+</dialog>
+<dialog id="help"><h2 data-en="How it works">Ako to funguje</h2>
+  <ol>
+  <li><b data-en="Enter your chess.com username.">Napíš svoje meno na chess.com.</b> <span data-en="Only once. No password needed.">Stačí raz. Heslo netreba.</span></li>
+  <li><b data-en="Play a game and open this app.">Odohraj partiu a otvor túto appku.</b> <span data-en="The new game usually opens and gets analysed by itself. If not, tap Last game.">Nová partia sa väčšinou otvorí a rozoberie sama. Ak nie, ťukni na Posledná partia.</span></li>
+  <li><b data-en="Not there? Copy it.">Nie je tam? Skopíruj ju.</b> <span data-en="On chess.com tap the share icon at the game and choose Copy. Then tap Paste and analyse here and confirm.">Na chess.com ťukni pri partii na ikonu zdieľania a daj Kopírovať. Tu potom ťukni na Vložiť a analyzovať a potvrď vloženie.</span></li>
+  <li><b data-en="Go through the moves.">Pozri si ťahy.</b> <span data-en="The arrows step through the game; every move has a grade and a better move. Older games are in My games.">Šípkami prechádzaš partiu, pri každom ťahu je hodnotenie a lepší ťah. Staršie partie sú v Moje partie.</span></li>
+  <li id="install"><b data-en="Put the app on your home screen.">Daj si appku na plochu.</b> <span data-en="iPhone and iPad: in Safari Share, then Add to Home Screen. Android: in Chrome the three dots, then Add to Home screen.">iPhone a iPad: v Safari Zdieľať, potom Pridať na plochu. Android: v Chrome tri bodky, potom Pridať na plochu.</span></li>
+  </ol>
+  <div class="row"><button type="button" class="cta" id="hok" data-en="Got it">Rozumiem</button></div>
 </dialog>
 <script type="module" src="app.js"></script>
 </body></html>
