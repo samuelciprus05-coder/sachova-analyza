@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 37;                         // raise with every release: open apps compare it with the one online
+const VERSION = 38;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -544,7 +544,7 @@ $('more').onclick = more; $('hclose').onclick = () => $('hist').close();
 
 const busyDialog = () => !!document.querySelector('dialog[open]');
 const clock = t => { const d = new Date(t * 1000); return d.toLocaleString(LOCALE, {...(d.toDateString() === new Date().toDateString() ? {} : {day: 'numeric', month: 'numeric'}), hour: '2-digit', minute: '2-digit'}) };
-const stale = (at, t) => t ? tx(`Partiu z ${clock(t)} chess.com ešte neposlal.`, `chess.com has not sent the game from ${clock(t)} yet.`)
+const stale = (at, t) => t ? tx(`Našiel som novú partiu z ${clock(t)}, ale chess.com ešte neposlal jej ťahy.`, `There is a new game from ${clock(t)}, but chess.com has not sent its moves yet.`)
   : at ? tx(`Zoznam od chess.com je z ${clock(at / 1000)}. Chýba ti partia?`, `The list from chess.com is from ${clock(at / 1000)}. Is a game missing?`) : tx('chess.com novšiu partiu ešte neposlal.', 'chess.com has not sent a newer game yet.');
 const HINT = $('paste').hidden ? '' : tx(' Skopíruj ju tam cez Zdieľať a ťukni na Vložiť a analyzovať.', ' Copy it there with Share and tap Paste and analyse.');
 // Returns the time of a game that chess.com already counts in the player's statistics and the list does not have yet
@@ -570,6 +570,9 @@ async function latest(auto) {
     let x = top(known()); for (const a of arch.slice(1)) { if (x) break; x = top(await month(a)) }
     if (!r.fresh && tries++ < 20) again = setTimeout(() => { if (!document.hidden) latest('due') }, Math.min(Math.max(r.next - Date.now() + 5000, 120000), LIFE + 60000));
     if (!x) return ask(tx('Za posledné mesiace som nenašiel žiadnu dohranú partiu.', 'No finished game found in the last months.'));
+    if (auto && auto !== 'due' && !r.fresh && gid(x.pgn) === seen) {      // say by itself, once, that a new game has to be pasted
+      const t = await missing(u, x.end_time); if (t && told !== t && !busyDialog()) { told = t; toast(stale(r.at, t) + HINT, 12000) }
+    }
     if (auto && (busyDialog() || auto !== 'start' && gid(x.pgn) === seen)) return;
     if (auto === 'due' && (ply || line.length)) {
       const what = `${(x.black.username.toLowerCase() === u ? x.white : x.black).username}, ${tx('dohraná', 'finished')} ${clock(x.end_time)}`;
@@ -605,7 +608,7 @@ const boot = (d = {}) => {
 hot?.ready ? hot.ready(boot) : boot(hot?.data ?? back ?? undefined);
 // A Home Screen app can stay open for days, so whenever it comes back it looks for a newer version and offers it
 const online = async () => +(await (await fetch('app.js?check', {cache: 'no-store'})).text()).match(/VERSION = (\d+)/)[1];
-let hide; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true }, 6000) };
+let hide; const toast = (t, ms = 6000) => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true }, ms) };
 $('ver').textContent = tx('verzia ', 'version ') + VERSION; $('ver').hidden = hosted;
 const offer = v => { $('newver').textContent = tx(`Je tu nová verzia ${v}.`, `Version ${v} is available.`); $('update').hidden = false };
 $('upnow').onclick = () => { $('upnow').textContent = tx('Aktualizujem…', 'Updating…'); restart() }; $('uplater').onclick = () => { $('update').hidden = true };
