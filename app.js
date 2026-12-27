@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 35;                         // raise with every release: open apps compare it with the one online
+const VERSION = 36;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -388,7 +388,7 @@ $('form').onsubmit = async e => {
     err(tx('Hľadám partiu…', 'Looking for the game…'));
     try {
       const x = await findGame(id, names); if (!x) return err(tx('Partiu som nenašiel. Skús sem napísať len meno súpera. Ak to nepomôže: ', 'Game not found. Try entering just your opponent\'s name. If that does not help: ') + HOW);
-      showGame(x); $('pgn').value = ''; done();
+      showGame(x); store.set('sa-link', id); $('pgn').value = ''; done();
     } catch { err(tx('chess.com neodpovedá alebo sa partia nedá prečítať. ', 'chess.com is not responding, or the game cannot be read. ') + HOW) }
     return;
   }
@@ -492,7 +492,7 @@ async function rematch(u) {
   } catch {}
 }
 function finder(why) {
-  $('fwhy').textContent = why + ' ' + tx('Napíš meno súpera a partiu nájdem hneď.', 'Enter your opponent\'s name and the game will be found right away.');
+  $('fwhy').textContent = why + ' ' + tx('Na chess.com daj pri partii Zdieľať, skopíruj ju a tu ťukni na Vložiť odkaz. Alebo napíš meno súpera.', 'On chess.com tap Share at the game, copy it and tap Paste a link here. Or enter your opponent\'s name.');
   $('foe').value = $('ferr').textContent = ''; $('find').showModal();
 }
 $('fform').onsubmit = async e => {
@@ -500,7 +500,20 @@ $('fform').onsubmit = async e => {
   $('fgo').disabled = true; $('ferr').textContent = tx('Hľadám partiu…', 'Looking for the game…'); const bad = await against($('foe').value);
   $('fgo').disabled = false; $('ferr').textContent = bad ?? ''; if (!bad) done();
 };
-$('fclose').onclick = () => $('find').close(); $('fpaste').hidden = $('paste').hidden; $('fpaste').onclick = () => { $('find').close(); $('paste').click() };
+$('fclose').onclick = () => $('find').close(); $('fpaste').hidden = $('paste').hidden; $('fpaste').onclick = () => grab();
+// The copied text names both players, so nothing has to be typed. quiet: right after opening, when a link may not be there yet
+async function grab(quiet) {
+  if ($('paste').hidden) return; let t = ''; try { t = await navigator.clipboard.readText() } catch {}
+  const id = t.match(/chess\.com\/(?:[\w-]+\/)*(\d{6,})/)?.[1], names = t.match(/([\w-]+) vs\.? ([\w-]+)/i)?.slice(1, 3) ?? [me()], say = m => { $('ferr').textContent = m };
+  if (!$('find').open || quiet && (!id || id === store.get('sa-link', ''))) return;       // a link used before is not the missing game
+  if (!id) return say(tx('Nie je skopírovaný odkaz na partiu. Na chess.com daj Zdieľať a skopíruj ju.', 'No game link has been copied. On chess.com tap Share and copy it.'));
+  say(tx('Hľadám partiu…', 'Looking for the game…'));
+  try {
+    const x = await findGame(id, names); if (!$('find').open) return;
+    if (!x) return say(tx('Partiu z odkazu som nenašiel. Skús napísať meno súpera.', 'The game from the link was not found. Try entering the opponent\'s name.'));
+    showGame(x); store.set('sa-link', id); done();
+  } catch { say(tx('chess.com neodpovedá. Skús to o chvíľu znova.', 'chess.com is not responding. Try again in a moment.')) }
+}
 if (hosted) $('hint').textContent = tx('Odkaz nestačí, treba PGN. ', 'A link is not enough, the PGN is needed. ') + HOW; $('user').value = store.get('sa-user', '');
 // History: every standard game of the player, newest first, 30 at a time
 let H = null;
@@ -540,8 +553,8 @@ async function more() {
       if ((t || h.both) && h.u === me()) { const x = await rematch(h.u); if (h !== H) return; if (x) return void historyOf(h.u) }
       if (t && h.u === me()) {           // the missing game has its place in the list too, waiting for the opponent's name
         const b = document.createElement('button'); b.className = 'foe';
-        for (const [n, s] of [['res', '?'], ['op', tx('Nová partia', 'New game')], ['inf', `${clock(t)} · ${tx('ťukni a napíš meno súpera', "tap and enter the opponent's name")}`]]) { const e = document.createElement('span'); e.className = n; e.textContent = s; b.append(e) }
-        b.onclick = () => finder(stale(h.at, t)); $('games').prepend(b);
+        for (const [n, s] of [['res', '?'], ['op', tx('Nová partia', 'New game')], ['inf', `${clock(t)} · ${tx('ťukni a nájdem ju z odkazu', 'tap to find it from the link')}`]]) { const e = document.createElement('span'); e.className = n; e.textContent = s; b.append(e) }
+        b.onclick = () => { finder(stale(h.at, t)); grab(true) }; $('games').prepend(b);
       } else if (t || h.both) { $('latetext').textContent = stale(h.at, t); $('byname').hidden = h.u !== me(); $('late').hidden = false }
     }
   } catch (e) {
@@ -554,7 +567,7 @@ $('mine').hidden = hosted;
 $('fresh').onclick = async () => { $('fresh').classList.add('spin'); await historyOf($('user').value, true); $('fresh').classList.remove('spin') }; $('mine').onclick = () => { $('user').value = store.get('sa-user', ''); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
 function welcome() { $('hist').showModal(); $('tally').textContent = tx('Vitaj! Napíš svoje meno na chess.com a uvidíš svoje partie. Stačí raz, zmeniť ho môžeš v nastaveniach (ozubené koliesko).', 'Welcome! Enter your chess.com username to see your games. Once is enough; you can change it in the settings (the gear).') }
 $('who').onsubmit = e => { e.preventDefault(); $('user').blur(); historyOf($('user').value, true) };
-$('more').onclick = more; $('hclose').onclick = () => $('hist').close(); $('byname').onclick = () => finder($('latetext').textContent);
+$('more').onclick = more; $('hclose').onclick = () => $('hist').close(); $('byname').onclick = () => { finder($('latetext').textContent); grab(true) };
 
 const busyDialog = () => !!document.querySelector('dialog[open]');
 const clock = t => { const d = new Date(t * 1000); return d.toLocaleString(LOCALE, {...(d.toDateString() === new Date().toDateString() ? {} : {day: 'numeric', month: 'numeric'}), hour: '2-digit', minute: '2-digit'}) };
