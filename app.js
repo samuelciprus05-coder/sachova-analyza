@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 40;                         // raise with every release: open apps compare it with the one online
+const VERSION = 41;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -367,7 +367,7 @@ const save = () => {                 // returns whether the player changed
   if (!n || hosted || n.toLowerCase() === old.toLowerCase()) return false;
   store.set('sa-user', n); store.set('sa-last', ''); store.set('sa-new', []); $('user').value = n; return true;
 };
-$('nameset').hidden = hosted; $('gear').onclick = () => { reset(); $('set').showModal() };
+$('nameset').hidden = hosted; $('gear').onclick = () => { reset(); $('set').showModal(); counted() };
 $('sclose').onclick = () => $('set').close(); $('set').onclose = reset;
 $('sform').onsubmit = e => { e.preventDefault(); const other = save(), lang = $('lang').value; $('set').close();
   if (lang !== tx('sk', 'en')) { store.set('sa-lang', lang); return restart() }
@@ -642,5 +642,14 @@ addEventListener('touchend', () => { const go = pull && !$('pull').hidden && $('
 addEventListener('touchcancel', () => { pull = null; far(0) });
 if (!hosted) !me() ? welcome() : !back && latest('start');
 if (!hosted) document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else if (me()) latest('return') });
+// How many devices use the app: each one downloads a tiny file from this project's GitHub release once, and GitHub counts
+// the downloads. Nothing about the player is sent. Until that release exists, nothing happens
+const counter = async () => (await get('https://api.github.com/repos/samuelciprus05-coder/sachova-analyza/releases/tags/pocitadlo')).assets?.[0];
+async function counted() {
+  try { const f = await counter(); if (f) $('count').textContent = tx(`Počet zariadení s appkou: ${f.download_count}`, `Devices with the app: ${f.download_count}`) } catch {}
+}
+if (!hosted && location.hostname.endsWith('github.io') && !store.get('sa-counted', 0)) counter().then(async f => {
+  if (f) { await fetch(f.browser_download_url, {mode: 'no-cors', cache: 'no-store'}); store.set('sa-counted', 1) }
+}).catch(() => {});
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('dblclick', e => e.preventDefault());
