@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 31;                         // raise with every release: open apps compare it with the one online
+const VERSION = 32;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -10,10 +10,19 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 };
+// Every text is written as tx(Slovak, English); index.html keeps its English in data-en, data-en-label and data-en-ph
+const EN = store.get('sa-lang', 'sk') === 'en', tx = (sk, en) => EN ? en : sk, LOCALE = tx('sk', 'en-GB');
+if (EN) {
+  document.documentElement.lang = 'en';
+  for (const e of document.querySelectorAll('[data-en]')) e.textContent = e.dataset.en;
+  for (const e of document.querySelectorAll('[data-en-label]')) e.setAttribute('aria-label', e.dataset.enLabel);
+  for (const e of document.querySelectorAll('[data-en-ph]')) e.placeholder = e.dataset.enPh;
+  for (const e of document.querySelectorAll('[data-only]')) e.hidden = e.dataset.only !== 'en';
+}
 // Until version 16 the player's name was built in; keep it for the app that already used it
 if (store.get('sa-ver', 99) < 17 && !store.get('sa-user', '')) store.set('sa-user', 'nevieshrat');
 const SAMPLE = `[White "Paul Morphy"]
-[Black "Vojvoda a gróf Isouard"]
+[Black "${tx('Vojvoda a gróf Isouard', 'Duke Karl and Count Isouard')}"]
 [Date "1858.??.??"]
 [Result "1-0"]
 
@@ -21,9 +30,9 @@ const SAMPLE = `[White "Paul Morphy"]
 
 // name, mark, colour
 const G = {
-  brill: ['Brilantný', '!!', '#26c2a3'], great: ['Skvelý', '!', '#749bbf'], book: ['Knižný', '≡', '#d5a47d'],
-  forced: ['Vynútený', '→', '#97af8b'], best: ['Najlepší', '★', '#81b64c'], exc: ['Výborný', '✓', '#81b64c'], good: ['Dobrý', '✓', '#95b776'],
-  inacc: ['Nepresnosť', '?!', '#f7c631'], miss: ['Premárnená šanca', '×', '#ff7769'], mist: ['Chyba', '?', '#ffa459'], blun: ['Hrubá chyba', '??', '#fa412d']};
+  brill: [tx('Brilantný', 'Brilliant'), '!!', '#26c2a3'], great: [tx('Skvelý', 'Great'), '!', '#749bbf'], book: [tx('Knižný', 'Book'), '≡', '#d5a47d'],
+  forced: [tx('Vynútený', 'Forced'), '→', '#97af8b'], best: [tx('Najlepší', 'Best'), '★', '#81b64c'], exc: [tx('Výborný', 'Excellent'), '✓', '#81b64c'], good: [tx('Dobrý', 'Good'), '✓', '#95b776'],
+  inacc: [tx('Nepresnosť', 'Inaccuracy'), '?!', '#f7c631'], miss: [tx('Premárnená šanca', 'Miss'), '×', '#ff7769'], mist: [tx('Chyba', 'Mistake'), '?', '#ffa459'], blun: [tx('Hrubá chyba', 'Blunder'), '??', '#fa412d']};
 const BAD = ['miss', 'mist', 'blun'];
 let book = {}; const key = fen => fen.split(' ').slice(0, 2).join(' ');
 
@@ -68,7 +77,7 @@ class Engine {
   }
   stop() { if (this.job) this.w.postMessage('stop') }
 }
-const fail = () => { $('stext').textContent = 'Engine sa nepodarilo spustiť. Obnov stránku a skús znova.' };
+const fail = () => { $('stext').textContent = tx('Engine sa nepodarilo spustiť. Obnov stránku a skús znova.', 'The engine could not start. Reload the page and try again.') };
 const eng = new Engine(); let ready;
 // Extra engines grade several positions of a game at once: at most four
 const CREW = Math.max(1, Math.min(4, navigator.hardwareConcurrency || 4)), DEPTH = 18;   // deeper adds time, not better grades
@@ -76,7 +85,7 @@ const pool = [{e: eng, get up() { return ready }}];
 function crew() { while (pool.length < CREW) { const e = new Engine(); pool.push({e, up: e.init()}); pool.at(-1).up.catch(() => {}) } return pool }
 
 /* ---------- scores ---------- */
-const show = e => e.end ?? (e.mate !== undefined ? (e.mate < 0 ? '−' : '') + 'M' + Math.abs(e.mate)
+const show = e => e.end === 'mat' ? tx('mat', 'mate') : e.end ?? (e.mate !== undefined ? (e.mate < 0 ? '−' : '') + 'M' + Math.abs(e.mate)
   : (e.cp < 0 ? '−' : '+') + (Math.abs(e.cp) / 100).toFixed(1));
 function terminal(fen) {
   const c = new Chess(fen);
@@ -95,7 +104,7 @@ function parse(pgn) {
   m.forEach((x, i) => { const p = new Chess(x.before); x.only = p.moves().length === 1; x.check = p.isCheck(); x.retake = !!(x.retake && m[i - 1]?.took && m[i - 1].to === x.to); x.took = !!p.get(x.to) });
   if (!m.length) throw new Error('empty');
   const h = c.getHeaders();
-  return {pgn, m, start: m[0].before, w: h.White || 'Biely', b: h.Black || 'Čierny', we: h.WhiteElo, be: h.BlackElo, res: h.Result || '*', ev: []};
+  return {pgn, m, start: m[0].before, w: h.White || tx('Biely', 'White'), b: h.Black || tx('Čierny', 'Black'), we: h.WhiteElo, be: h.BlackElo, res: h.Result || '*', ev: []};
 }
 function findBook() {               // how many moves follow known opening theory
   g.book = 0; g.open = '';
@@ -108,7 +117,7 @@ function openGame(pgn, o = {}) {
   const old = store.get('sa-games', []).find(x => gid(x.pgn) === gid(pgn));
   if (old?.ev?.length === g.m.length + 1 && !o.fresh) g.ev = old.ev;
   const el = n => n && n !== '?' ? ` (${n})` : '';
-  $('players').textContent = `${g.w}${el(g.we)} – ${g.b}${el(g.be)}, ${g.res}${g.sample ? ' · ukážková partia' : ''}`;
+  $('players').textContent = `${g.w}${el(g.we)} – ${g.b}${el(g.be)}, ${g.res}${g.sample ? tx(' · ukážková partia', ' · sample game') : ''}`;
   render(); analyse(o.ms ?? +$('speed').value);
 }
 const two = ([a, b]) => a && {...a, alt: b && {cp: b.cp, mate: b.mate}};
@@ -128,7 +137,7 @@ function doubtful(game) {            // positions around moves whose quick grade
 async function analyse(ms) {
   const id = ++run, game = g, n = g.m.length + 1; look++; pool.forEach(p => p.e.stop());
   if (game.ev.filter(Boolean).length < n) {
-    $('prog').hidden = false; $('stext').textContent = 'Spúšťam engine…';
+    $('prog').hidden = false; $('stext').textContent = tx('Spúšťam engine…', 'Starting the engine…');
     try { await ready } catch { return fail() }
     // A fast look at every position first, then full time only where a grade could still change
     const pass = async (list, time, label) => {
@@ -140,17 +149,17 @@ async function analyse(ms) {
           const e = terminal(fen) ?? two(await engine.search(fen, time, 2, null, () => id === run, DEPTH));
           if (id !== run) return;
           if (e || !game.ev[i]) game.ev[i] = e ?? {cp: 0, pv: []};
-          done++; $('stext').textContent = `${label} ${done} z ${list.length}`; $('prog').value = done / list.length;
+          done++; $('stext').textContent = `${label} ${done} ${tx('z', 'of')} ${list.length}`; $('prog').value = done / list.length;
           if (performance.now() - drawn > 250) { drawn = performance.now(); renderPanel() }
           if (i === ply || i === ply - 1) renderBoard();
         }
       }));
     };
-    await pass([...Array(n).keys()].filter(i => !game.ev[i]), ms / 5, 'Rýchly rozbor'); if (id !== run) return;
-    renderPanel(); await pass(doubtful(game), ms * .6, 'Spresňujem'); if (id !== run) return;
+    await pass([...Array(n).keys()].filter(i => !game.ev[i]), ms / 5, tx('Rýchly rozbor', 'Quick look')); if (id !== run) return;
+    renderPanel(); await pass(doubtful(game), ms * .6, tx('Spresňujem', 'Refining')); if (id !== run) return;
     if (!game.sample) keep({pgn: game.pgn, ev: game.ev.map(e => ({...e, pv: e.pv.slice(0, 8)})), acc: ['w', 'b'].map(c => accuracy(c, game.m.map((_, i) => judged(i))))});
   }
-  $('prog').hidden = true; $('stext').textContent = 'Rozbor hotový'; g.done = true; render(); lookup();
+  $('prog').hidden = true; $('stext').textContent = tx('Rozbor hotový', 'Analysis complete'); g.done = true; render(); lookup();
 }
 async function lookup() {          // deeper look at the position on the board
   if (!g?.done) return;
@@ -202,12 +211,12 @@ function phases(js) {
   });
   const mark = v => { if (!v.length) return null; const x = v.reduce((p, q) => p + q, 0) / v.length;
     return x >= 95 ? 'best' : x >= 88 ? 'exc' : x >= 78 ? 'good' : x >= 65 ? 'inacc' : x >= 50 ? 'mist' : 'blun' };
-  return ['Otvorenie', 'Stredná hra', 'Koncovka'].map((n, k) => [n, mark(acc.w[k]), mark(acc.b[k])]);
+  return [tx('Otvorenie', 'Opening'), tx('Stredná hra', 'Middlegame'), tx('Koncovka', 'Endgame')].map((n, k) => [n, mark(acc.w[k]), mark(acc.b[k])]);
 }
 const icon = k => k ? `<i class="ic" title="${G[k][0]}" style="background:${G[k][2]}">${G[k][1]}</i>` : '–';
 
 /* ---------- drawing ---------- */
-const NAMES = {p: 'pešiak', n: 'jazdec', b: 'strelec', r: 'veža', q: 'dáma', k: 'kráľ'};
+const NAMES = {p: tx('pešiak', 'pawn'), n: tx('jazdec', 'knight'), b: tx('strelec', 'bishop'), r: tx('veža', 'rook'), q: tx('dáma', 'queen'), k: tx('kráľ', 'king')};
 const xy = s => { const x = s.charCodeAt(0) - 97, y = 8 - s[1]; return flip ? [7 - x, 7 - y] : [x, y] };
 function renderBoard() {
   const c = new Chess(cur()), mv = line.at(-1) ?? g.m[ply - 1], j = !line.length && ply ? judged(ply - 1) : null;
@@ -215,7 +224,7 @@ function renderBoard() {
   let h = '';
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
     const f = flip ? 7 - x : x, r = flip ? y + 1 : 8 - y, s = 'abcdefgh'[f] + r, p = c.get(s);
-    h += `<button data-s="${s}" aria-label="${s}${p ? ' ' + (p.color === 'w' ? 'biely ' : 'čierny ') + NAMES[p.type] : ''}" class="${(f + r) % 2 ? 'd' : ''} ${mv && (s === mv.from || s === mv.to) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.includes(s) ? 'to' : ''}"${j && mv && (s === mv.from || s === mv.to) ? ` style="--hl:${G[j.k][2]}"` : ''}>`
+    h += `<button data-s="${s}" aria-label="${s}${p ? ' ' + (p.color === 'w' ? tx('biely ', 'white ') : tx('čierny ', 'black ')) + NAMES[p.type] : ''}" class="${(f + r) % 2 ? 'd' : ''} ${mv && (s === mv.from || s === mv.to) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.includes(s) ? 'to' : ''}"${j && mv && (s === mv.from || s === mv.to) ? ` style="--hl:${G[j.k][2]}"` : ''}>`
       + (x ? '' : `<small>${r}</small>`) + (y < 7 ? '' : `<small class="f">${'abcdefgh'[f]}</small>`)
       + (p ? `<svg viewBox="0 0 40 40"><use href="#${p.color + p.type}"/></svg>` : '')
       + (j && s === mv.to && G[j.k][1] ? `<span class="badge" style="background:${G[j.k][2]}">${G[j.k][1]}</span>` : '') + '</button>';
@@ -234,30 +243,30 @@ function arrow() {
 function renderBar() {
   const e = now(); $('bar').className = flip ? 'flip' : '';
   $('bar').firstChild.style.height = (e ? win(e) : 50) + '%'; $('bar').lastChild.textContent = e ? show(e).replace(/[+−]/, '') : '';
-  $('bar').setAttribute('aria-label', 'Hodnotenie ' + (e ? show(e) : 'zatiaľ nie je'));
+  $('bar').setAttribute('aria-label', tx('Hodnotenie ', 'Evaluation ') + (e ? show(e) : tx('zatiaľ nie je', 'not available yet')));
 }
 const sans = (fen, pv) => { const c = new Chess(fen), o = []; try { for (const u of pv.slice(0, 8)) o.push(c.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]}).san) } catch {} return o };
 function why(j, i, best) {
   const m = g.m[i], a = g.ev[i], b = g.ev[i + 1], s = m.color === 'w' ? 1 : -1, o = [];
-  if (b.end === 'mat') return 'Šach mat.';
+  if (b.end === 'mat') return tx('Šach mat.', 'Checkmate.');
   if (j.k === 'book') return g.open + '.';
-  if (j.k === 'brill') return 'Obetuje materiál a obeť vychádza.';
-  if (j.k === 'great') return 'Jediný naozaj dobrý ťah v tejto pozícii.';
-  if (j.k === 'forced') return 'Iný možný ťah nebol.';
-  if (['best', 'exc', 'good'].includes(j.k)) return j.loss && best !== m.san ? `Engine by hral ${best}.` : '';
-  if (a.mate * s > 0 && !(b.mate * s > 0)) o.push(`Prehliadnutý mat ${Math.abs(a.mate)}. ťahom.`);
-  if (best && best !== m.san) o.push(`Lepšie bolo ${best}.`);
+  if (j.k === 'brill') return tx('Obetuje materiál a obeť vychádza.', 'Sacrifices material, and the sacrifice works.');
+  if (j.k === 'great') return tx('Jediný naozaj dobrý ťah v tejto pozícii.', 'The only really good move in this position.');
+  if (j.k === 'forced') return tx('Iný možný ťah nebol.', 'There was no other legal move.');
+  if (['best', 'exc', 'good'].includes(j.k)) return j.loss && best !== m.san ? tx(`Engine by hral ${best}.`, `The engine would play ${best}.`) : '';
+  if (a.mate * s > 0 && !(b.mate * s > 0)) o.push(tx(`Prehliadnutý mat ${Math.abs(a.mate)}. ťahom.`, `Missed mate in ${Math.abs(a.mate)}.`));
+  if (best && best !== m.san) o.push(tx(`Lepšie bolo ${best}.`, `${best} was better.`));
   const reply = sans(m.after, b.pv)[0];
-  if (reply) o.push(b.mate * s < 0 ? `Súper má vynútený mat, začína ${reply}.` : `Súper má silnú odpoveď ${reply}.`);
+  if (reply) o.push(b.mate * s < 0 ? tx(`Súper má vynútený mat, začína ${reply}.`, `The opponent has a forced mate, starting with ${reply}.`) : tx(`Súper má silnú odpoveď ${reply}.`, `The opponent has the strong reply ${reply}.`));
   return o.join(' ');
 }
 function renderNote() {
   let t;
-  if (line.length) t = 'Skúšaš vlastný variant: ' + line.map(x => x.san).join(' ');
-  else if (!ply) t = 'Začiatok partie. Ťukni na ťah, na graf alebo na figúrku.';
+  if (line.length) t = tx('Skúšaš vlastný variant: ', 'Your own line: ') + line.map(x => x.san).join(' ');
+  else if (!ply) t = tx('Začiatok partie. Ťukni na ťah, na graf alebo na figúrku.', 'Start of the game. Tap a move, the graph or a piece.');
   else {
     const i = ply - 1, j = judged(i), m = g.m[i], best = g.ev[i] && sans(m.before, g.ev[i].pv)[0];
-    t = `${Math.ceil(ply / 2)}${m.color === 'w' ? '.' : '…'} ${m.san}` + (j ? `: ${j.k === 'blun' || j.k === 'mist' || j.k === 'inacc' || j.k === 'miss' ? G[j.k][0].toLowerCase() : G[j.k][0].toLowerCase() + ' ťah'}. ` + why(j, i, best) : ': čaká na rozbor');
+    t = `${Math.ceil(ply / 2)}${m.color === 'w' ? '.' : '…'} ${m.san}` + (j ? `: ${j.k === 'blun' || j.k === 'mist' || j.k === 'inacc' || j.k === 'miss' ? G[j.k][0].toLowerCase() : G[j.k][0].toLowerCase() + tx(' ťah', ' move')}. ` + why(j, i, best) : tx(': čaká na rozbor', ': waiting for analysis'));
   }
   const jj = !line.length && ply ? judged(ply - 1) : null;
   $('verdict').textContent = t; if (jj) $('verdict').insertAdjacentHTML('afterbegin', icon(jj.k) + ' '); $('back').hidden = !line.length;
@@ -269,12 +278,12 @@ function renderPanel() {
   const acc = c => accuracy(c, js);
   const n = (c, k) => side(c).filter(j => j.k === k).length;
   $('summary').innerHTML = `<table><thead><tr><td></td><th>${esc(g.w)}</th><td></td><th>${esc(g.b)}</th></tr></thead><tbody>
-    <tr class="acc"><th>Presnosť</th><td><b class="wb">${acc('w')}</b></td><td></td><td><b class="bb">${acc('b')}</b></td></tr></tbody><tbody>`
+    <tr class="acc"><th>${tx('Presnosť', 'Accuracy')}</th><td><b class="wb">${acc('w')}</b></td><td></td><td><b class="bb">${acc('b')}</b></td></tr></tbody><tbody>`
     + Object.entries(G).map(([k, q]) => `<tr style="--c:${q[2]}"><th>${q[0]}</th><td>${n('w', k)}</td><td>${icon(k)}</td><td>${n('b', k)}</td></tr>`).join('')
-    + `</tbody><tbody><tr class="acc"><th>Rating partie (odhad)</th><td><b class="wb">${rating('w', js, g.we)}</b></td><td></td><td><b class="bb">${rating('b', js, g.be)}</b></td></tr>`
+    + `</tbody><tbody><tr class="acc"><th>${tx('Rating partie (odhad)', 'Game rating (estimate)')}</th><td><b class="wb">${rating('w', js, g.we)}</b></td><td></td><td><b class="bb">${rating('b', js, g.be)}</b></td></tr>`
     + phases(js).map(([t, w, b]) => `<tr><th>${t}</th><td>${icon(w)}</td><td></td><td>${icon(b)}</td></tr>`).join('') + '</tbody></table>';
   const top = js.map((j, i) => ({j, i})).filter(x => BAD.includes(x.j?.k)).sort((a, b) => b.j.loss - a.j.loss).slice(0, 6).sort((a, b) => a.i - b.i);
-  $('key').innerHTML = top.length ? '<h2>Kľúčové momenty</h2><div>' + top.map(({j, i}) => `<button data-p="${i + 1}" style="color:${G[j.k][2]}">${(i >> 1) + 1}${g.m[i].color === 'w' ? '.' : '…'} ${g.m[i].san} ${G[j.k][1]}</button>`).join('') + '</div>' : '';
+  $('key').innerHTML = top.length ? `<h2>${tx('Kľúčové momenty', 'Key moments')}</h2><div>` + top.map(({j, i}) => `<button data-p="${i + 1}" style="color:${G[j.k][2]}">${(i >> 1) + 1}${g.m[i].color === 'w' ? '.' : '…'} ${g.m[i].san} ${G[j.k][1]}</button>`).join('') + '</div>' : '';
   let h = '', off = g.m[0].color === 'b' ? 1 : 0;
   g.m.forEach((m, i) => {
     if (!((i + off) % 2) || !i) h += `<span>${((i + off) >> 1) + 1}.</span>` + (off && !i ? '<span>…</span>' : '');
@@ -320,11 +329,11 @@ document.querySelector('nav').onclick = e => NAV[e.target.dataset.go]?.();
 $('flip').onclick = () => { flip = !flip; renderBoard() };
 // Copies the PGN and every evaluation as text, for comparing with another analysis
 $('copy').onclick = async () => {
-  const e = v => v ? show(v) : '-', say = t => { $('copy').textContent = t; setTimeout(() => { $('copy').textContent = 'Kopírovať rozbor' }, 2500) };
-  if (!g.done) return say('Počkaj, kým sa rozbor dokončí');
+  const e = v => v ? show(v) : '-', say = t => { $('copy').textContent = t; setTimeout(() => { $('copy').textContent = tx('Kopírovať rozbor', 'Copy analysis') }, 2500) };
+  if (!g.done) return say(tx('Počkaj, kým sa rozbor dokončí', 'Wait until the analysis is complete'));
   const rows = g.m.map((m, i) => `${i + 1} ${m.san} ${judged(i).k} ${e(g.ev[i + 1])} best=${g.ev[i].pv[0] ?? '-'} ${e(g.ev[i])} alt=${e(g.ev[i].alt)} d=${g.ev[i].d ?? '-'}`);
-  try { await navigator.clipboard.writeText([g.pgn, '', $('summary').innerText.replace(/\s*\n\s*/g, '\n'), '', ...rows].join('\n')); say('Skopírované') }
-  catch { say('Kopírovanie sa nepodarilo') }
+  try { await navigator.clipboard.writeText([g.pgn, '', $('summary').innerText.replace(/\s*\n\s*/g, '\n'), '', ...rows].join('\n')); say(tx('Skopírované', 'Copied')) }
+  catch { say(tx('Kopírovanie sa nepodarilo', 'Copying failed')) }
 };
 $('back').onclick = () => go(ply);
 document.addEventListener('keydown', e => {
@@ -333,10 +342,10 @@ document.addEventListener('keydown', e => {
 });
 $('open').onclick = () => {
   $('err').textContent = '';
-  $('saved').innerHTML = store.get('sa-games', []).length ? '<h2>Naposledy</h2>' : '';
+  $('saved').innerHTML = store.get('sa-games', []).length ? `<h2>${tx('Naposledy', 'Recent')}</h2>` : '';
   for (const x of store.get('sa-games', []).slice(0, 10)) {
     let q; try { q = parse(x.pgn) } catch { continue }
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = `${q.w} – ${q.b}, ${q.res} (${Math.ceil(q.m.length / 2)} ťahov)`;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = `${q.w} – ${q.b}, ${q.res} (${Math.ceil(q.m.length / 2)} ${tx('ťahov', 'moves')})`;
     b.onclick = () => { openGame(x.pgn); $('dlg').close() }; $('saved').append(b);
   }
   $('dlg').showModal();
@@ -344,15 +353,15 @@ $('open').onclick = () => {
 // One tap: read the clipboard (iPadOS asks to confirm with its own "Paste" bubble) and analyse it
 $('paste').hidden = hosted || !navigator.clipboard?.readText;
 $('paste').onclick = async () => {
-  let t = '', bad = ''; try { t = (await navigator.clipboard.readText()).trim(); if (!t) bad = 'V schránke nie je žiadny text. Skopíruj najprv odkaz z chess.com.' }
-  catch { bad = 'Schránku sa nepodarilo prečítať. Ťukni znova a potvrď Vložiť, alebo text vlož ručne.' }
+  let t = '', bad = ''; try { t = (await navigator.clipboard.readText()).trim(); if (!t) bad = tx('V schránke nie je žiadny text. Skopíruj najprv odkaz z chess.com.', 'The clipboard has no text. Copy a link from chess.com first.') }
+  catch { bad = tx('Schránku sa nepodarilo prečítať. Ťukni znova a potvrď Vložiť, alebo text vlož ručne.', 'The clipboard could not be read. Tap again and confirm Paste, or paste the text by hand.') }
   $('open').click();
   if (bad) return $('err').textContent = bad;
   $('pgn').value = t; $('form').requestSubmit();
 };
 $('close').onclick = () => $('dlg').close();
 $('speed').value = store.get('sa-speed', '2000');
-const reset = () => { $('name').value = store.get('sa-user', ''); $('speed').value = store.get('sa-speed', '2000') };
+const reset = () => { $('name').value = store.get('sa-user', ''); $('speed').value = store.get('sa-speed', '2000'); $('lang').value = tx('sk', 'en') };
 const save = () => {                 // returns whether the player changed
   store.set('sa-speed', $('speed').value); const n = $('name').value.trim(), old = store.get('sa-user', '');
   if (!n || hosted || n.toLowerCase() === old.toLowerCase()) return false;
@@ -360,26 +369,28 @@ const save = () => {                 // returns whether the player changed
 };
 $('nameset').hidden = hosted; $('gear').onclick = () => { reset(); $('set').showModal() };
 $('sclose').onclick = () => $('set').close(); $('set').onclose = reset;
-$('sform').onsubmit = e => { e.preventDefault(); const other = save(); $('set').close(); other ? latest(false) : toast('Uložené.') };
+$('sform').onsubmit = e => { e.preventDefault(); const other = save(), lang = $('lang').value; $('set').close();
+  if (lang !== tx('sk', 'en')) { store.set('sa-lang', lang); return location.reload() }
+  other ? latest(false) : toast(tx('Uložené.', 'Saved.')) };
 $('redo').onclick = () => { save(); $('set').close(); openGame(g.pgn, {fresh: true, sample: g.sample, flip}) };
-const HOW = 'Otvor odkaz v Safari, na stránke partie ťukni na Zdieľať, prepni na PGN, skopíruj ho a vlož sem.';
+const HOW = tx('Otvor odkaz v Safari, na stránke partie ťukni na Zdieľať, prepni na PGN, skopíruj ho a vlož sem.', 'Open the link in your browser, tap Share on the game page, switch to PGN, copy it and paste it here.');
 $('form').onsubmit = async e => {
   e.preventDefault(); const t = $('pgn').value.trim(), err = m => { $('err').textContent = m };
   const id = t.match(/chess\.com\/(?:[\w-]+\/)*(\d{6,})/)?.[1];
   if (id && !/^\s*\[|\b1\./.test(t)) {          // a shared link such as "Check out this #chess game: a vs b - https://…"
-    if (hosted) return err('Táto verzia nemá prístup na chess.com, preto odkaz nenačíta. ' + HOW);
+    if (hosted) return err(tx('Táto verzia nemá prístup na chess.com, preto odkaz nenačíta. ', 'This version cannot reach chess.com, so it cannot load links. ') + HOW);
     const names = t.match(/([\w-]+) vs\.? ([\w-]+)/i), who = names ? names.slice(1, 3) : [$('user').value.trim()].filter(Boolean);
-    if (!who.length) return err('Vlož celý zdieľaný text aj s menami hráčov, aby som partiu našiel.');
-    err('Hľadám partiu…');
+    if (!who.length) return err(tx('Vlož celý zdieľaný text aj s menami hráčov, aby som partiu našiel.', 'Paste the whole shared text including the player names, so the game can be found.'));
+    err(tx('Hľadám partiu…', 'Looking for the game…'));
     try {
-      const x = await findGame(id, who[0]); if (!x) return err('Partiu som nenašiel. Musí byť dohraná a najviac rok stará. ' + HOW);
+      const x = await findGame(id, who[0]); if (!x) return err(tx('Partiu som nenašiel. Musí byť dohraná a najviac rok stará. ', 'Game not found. It must be finished and at most a year old. ') + HOW);
       const me = store.get('sa-user', '').toLowerCase();
       openGame(x.pgn, {flip: !!me && x.black.username.toLowerCase() === me}); $('pgn').value = ''; $('dlg').close();
-    } catch { err('chess.com neodpovedá alebo sa partia nedá prečítať. ' + HOW) }
+    } catch { err(tx('chess.com neodpovedá alebo sa partia nedá prečítať. ', 'chess.com is not responding, or the game cannot be read. ') + HOW) }
     return;
   }
   try { openGame(t, {fresh: true}); $('pgn').value = ''; $('dlg').close() }
-  catch { err(t ? 'Toto PGN sa nedá prečítať. Skopíruj ho z chess.com celé. Varianty ako Chess960 nefungujú.' : 'Najprv vlož PGN alebo odkaz.') }
+  catch { err(t ? tx('Toto PGN sa nedá prečítať. Skopíruj ho z chess.com celé. Varianty ako Chess960 nefungujú.', 'This PGN cannot be read. Copy all of it from chess.com. Variants such as Chess960 do not work.') : tx('Najprv vlož PGN alebo odkaz.', 'Paste a PGN or a link first.')) }
 };
 
 /* ---------- chess.com import (only when self-hosted) ---------- */
@@ -409,14 +420,14 @@ async function month(a, both) {
 async function findGame(id, user) {
   for (const a of (await months(user)).slice(0, 12)) { const x = (await get(a)).games.find(q => q.url.endsWith('/' + id)); if (x) return x }
 }
-if (hosted) $('hint').textContent = 'Odkaz nestačí, treba PGN. ' + HOW; $('user').value = store.get('sa-user', '');
+if (hosted) $('hint').textContent = tx('Odkaz nestačí, treba PGN. ', 'A link is not enough, the PGN is needed. ') + HOW; $('user').value = store.get('sa-user', '');
 // A game abandoned at once can come without moves; it is listed but cannot be analysed
 const played = x => /(^|\s)1\.\s*[a-hNO]/.test((x.pgn ?? '').replace(/^\[.*$/gm, ''));
 // History: every standard game of the player, newest first, 30 at a time
 let H = null;
-const TYPE = {bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Denná'}, RES = [['Výhra', '#81b64c'], ['Prehra', '#fa412d'], ['Remíza', '#8b8987']];
+const TYPE = {bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: tx('Denná', 'Daily')}, RES = [[tx('Výhra', 'Win'), '#81b64c'], [tx('Prehra', 'Loss'), '#fa412d'], [tx('Remíza', 'Draw'), '#8b8987']];
 async function more() {
-  const h = H; $('more').disabled = true; $('more').textContent = 'Načítavam…'; $('more').hidden = false; $('herr').textContent = '';
+  const h = H; $('more').disabled = true; $('more').textContent = tx('Načítavam…', 'Loading…'); $('more').hidden = false; $('herr').textContent = '';
   try {
     h.arch ??= await months(h.u); const had = h.u === store.get('sa-user', '').toLowerCase() && !h.top && store.get('sa-x', null);
     while (h.q.length < 30 && h.arch.length) {
@@ -429,25 +440,25 @@ async function more() {
       const k = me.result === 'win' ? 0 : op.result === 'win' ? 1 : 2, s = saved.find(y => gid(y.pgn) === gid(x.pgn)), acc = s?.acc?.[+black]; h.n[k]++;
       const b = document.createElement('button'), c = (t, n) => { const e = document.createElement('span'); e.className = n; e.textContent = t; b.append(e); return e };
       c(RES[k][0], 'res').style.background = RES[k][1]; c(`${op.username} (${op.rating})`, 'op');
-      c([black ? 'čierne' : 'biele', TYPE[x.time_class] ?? x.time_class, ...([me.result, op.result].includes('abandoned') ? ['opustená'] : []), new Date(x.end_time * 1000).toLocaleString('sk', {day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'})].join(' · '), 'inf');
+      c([black ? tx('čierne', 'black') : tx('biele', 'white'), TYPE[x.time_class] ?? x.time_class, ...([me.result, op.result].includes('abandoned') ? [tx('opustená', 'abandoned')] : []), new Date(x.end_time * 1000).toLocaleString(LOCALE, {day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'})].join(' · '), 'inf');
       b.disabled = !played(x);
-      c(b.disabled ? 'bez ťahov' : s ? acc && acc !== '–' ? acc + ' %' : 'rozobraté' : '', 'ac');
-      b.onclick = () => { try { openGame(x.pgn, {flip: black}); $('hist').close(); scrollTo(0, 0) } catch { $('herr').textContent = 'Túto partiu sa nedá otvoriť.' } };
+      c(b.disabled ? tx('bez ťahov', 'no moves') : s ? acc && acc !== '–' ? acc + ' %' : tx('rozobraté', 'analysed') : '', 'ac');
+      b.onclick = () => { try { openGame(x.pgn, {flip: black}); $('hist').close(); scrollTo(0, 0) } catch { $('herr').textContent = tx('Túto partiu sa nedá otvoriť.', 'This game cannot be opened.') } };
       $('games').append(b);
     }
     const all = h.n[0] + h.n[1] + h.n[2];
-    $('tally').textContent = all ? `Zobrazených ${all}: výhry ${h.n[0]}, prehry ${h.n[1]}, remízy ${h.n[2]}` : 'Žiadne partie sa nenašli.';
+    $('tally').textContent = all ? tx(`Zobrazených ${all}: výhry ${h.n[0]}, prehry ${h.n[1]}, remízy ${h.n[2]}`, `Showing ${all}: ${h.n[0]} won, ${h.n[1]} lost, ${h.n[2]} drawn`) : tx('Žiadne partie sa nenašli.', 'No games found.');
     $('more').hidden = !h.q.length && !h.arch.length;
-    if (!h.asked) { h.asked = true; const t = await missing(h.u, h.top ?? 0); if (t && h === H) $('late').textContent = `chess.com eviduje novšiu partiu z ${clock(t)}, ale jej ťahy ešte nezverejnil. Skús Načítať partie neskôr.` }
+    if (!h.asked) { h.asked = true; const t = await missing(h.u, h.top ?? 0); if (t && h === H) $('late').textContent = tx(`chess.com eviduje novšiu partiu z ${clock(t)}, ale jej ťahy ešte nezverejnil. Skús Načítať partie neskôr.`, `chess.com has a newer game from ${clock(t)}, but has not published its moves yet. Try Load games later.`) }
   } catch (e) {
     if (h !== H) return;
-    $('herr').textContent = e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav meno.' : 'chess.com neodpovedá. Skús to o chvíľu znova. Už rozobraté partie nájdeš v okne Nová partia.'; $('more').hidden = e.status === 404;
-  } finally { if (h === H) { $('more').disabled = false; $('more').textContent = 'Staršie partie' } }
+    $('herr').textContent = e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav meno.', 'There is no such player on chess.com. Correct the name.') : tx('chess.com neodpovedá. Skús to o chvíľu znova. Už rozobraté partie nájdeš v okne Nová partia.', 'chess.com is not responding. Try again in a moment. Games you already analysed are under New game.'); $('more').hidden = e.status === 404;
+  } finally { if (h === H) { $('more').disabled = false; $('more').textContent = tx('Staršie partie', 'Older games') } }
 }
 function historyOf(u, both) { H = {both, u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = $('late').textContent = ''; if (H.u) return more() }
 $('mine').hidden = hosted;
 $('fresh').onclick = async () => { $('fresh').classList.add('spin'); await historyOf($('user').value, true); $('fresh').classList.remove('spin') }; $('mine').onclick = () => { $('user').value = store.get('sa-user', ''); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
-function welcome() { $('hist').showModal(); $('tally').textContent = 'Vitaj! Napíš svoje meno na chess.com a uvidíš svoje partie. Stačí raz, zmeniť ho môžeš v nastaveniach (ozubené koliesko).' }
+function welcome() { $('hist').showModal(); $('tally').textContent = tx('Vitaj! Napíš svoje meno na chess.com a uvidíš svoje partie. Stačí raz, zmeniť ho môžeš v nastaveniach (ozubené koliesko).', 'Welcome! Enter your chess.com username to see your games. Once is enough; you can change it in the settings (the gear).') }
 $('who').onsubmit = e => { e.preventDefault(); $('user').blur(); historyOf($('user').value, true) };
 $('more').onclick = more; $('hclose').onclick = () => $('hist').close();
 
@@ -456,7 +467,7 @@ const busyDialog = () => $('dlg').open || $('hist').open || $('set').open;
 let busy = false;
 // chess.com updates a player's statistics at once but the list of games sometimes later.
 // Returns the time of a game that is already counted there and still missing from the list.
-const clock = t => new Date(t * 1000).toLocaleString('sk', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'});
+const clock = t => new Date(t * 1000).toLocaleString(LOCALE, {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'});
 async function missing(u, newest) {
   try {
     const s = await get(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/stats`);
@@ -467,10 +478,11 @@ async function missing(u, newest) {
 // Looks when the app opens, comes back or the button is tapped, then once a minute for half an hour while it is on screen
 let again = 0, tries = 0, told = '';
 function retry() { clearTimeout(again); if (tries++ < 30) again = setTimeout(() => document.hidden ? 0 : latest('retry'), 60000) }
+const LAST = tx('Posledná partia', 'Last game');
 async function latest(auto) {
   const u = store.get('sa-user', '').toLowerCase(), ask = m => { if (!auto) toast(m) };
   if (!u) { if (!auto) welcome(); return }
-  if (busy) return; busy = true; clearTimeout(again); if (auto !== 'retry') tries = 0; $('last').textContent = 'Hľadám…'; let said = 'Posledná partia';
+  if (busy) return; busy = true; clearTimeout(again); if (auto !== 'retry') tries = 0; $('last').textContent = tx('Hľadám…', 'Looking…'); let said = LAST;
   try {
     const list = (await months(u)).slice(0, 3), seen = store.get('sa-last', '');
     const newest = async (list, both) => {
@@ -478,16 +490,16 @@ async function latest(auto) {
     };
     const had = store.get('sa-x', null), later = x => had && had.end_time > (x?.end_time ?? 0) ? had : x;   // an old copy must not hide a newer game
     let x = later(await newest(list)); if (!auto && (!x || gid(x.pgn) === seen || gid(x.pgn) === gid(g?.pgn))) x = later(await newest(list.slice(0, 1), true) ?? x);
-    if (!x) return ask('Za posledné mesiace som nenašiel žiadnu dohranú partiu.');
+    if (!x) return ask(tx('Za posledné mesiace som nenašiel žiadnu dohranú partiu.', 'No finished game found in the last months.'));
     store.set('sa-x', x);
     const me = x.black.username.toLowerCase() === u, when = clock(x.end_time);
-    const what = `${(me ? x.white : x.black).username}, dohraná ${when}`;
+    const what = `${(me ? x.white : x.black).username}, ${tx('dohraná', 'finished')} ${when}`;
     if (auto && (busyDialog() || (auto !== 'start' && gid(x.pgn) === seen))) return;
-    if (auto === 'retry' && (ply || line.length)) { if (told !== gid(x.pgn)) toast(`Nová partia je tu: ${what}. Ťukni na Posledná partia.`); told = gid(x.pgn); return }
-    if (g && gid(g.pgn) === gid(x.pgn)) { store.set('sa-last', gid(x.pgn)); if (!auto) said = 'Nič nové'; return }
+    if (auto === 'retry' && (ply || line.length)) { if (told !== gid(x.pgn)) toast(tx(`Nová partia je tu: ${what}. Ťukni na Posledná partia.`, `A new game is here: ${what}. Tap Last game.`)); told = gid(x.pgn); return }
+    if (g && gid(g.pgn) === gid(x.pgn)) { store.set('sa-last', gid(x.pgn)); if (!auto) said = tx('Nič nové', 'Nothing new'); return }
     openGame(x.pgn, {flip: me}); store.set('sa-last', gid(x.pgn));
-  } catch (e) { ask(e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav ho v nastaveniach (ozubené koliesko).' : 'chess.com neodpovedá. Skús to o chvíľu znova.') }
-  finally { busy = false; retry(); $('last').textContent = said; if (said !== 'Posledná partia') setTimeout(() => { if (!busy) $('last').textContent = 'Posledná partia' }, 2000) }
+  } catch (e) { ask(e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav ho v nastaveniach (ozubené koliesko).', 'There is no such player on chess.com. Correct the name in the settings (the gear).') : tx('chess.com neodpovedá. Skús to o chvíľu znova.', 'chess.com is not responding. Try again in a moment.')) }
+  finally { busy = false; retry(); $('last').textContent = said; if (said !== LAST) setTimeout(() => { if (!busy) $('last').textContent = LAST }, 2000) }
 }
 $('last').hidden = hosted; $('last').onclick = () => latest(false);
 
@@ -508,15 +520,15 @@ hot?.ready ? hot.ready(boot) : boot(hot?.data);
 // A Home Screen app can stay open for days, so whenever it comes back it looks for a newer version and offers it
 const online = async () => +(await (await fetch('app.js?check', {cache: 'no-store'})).text()).match(/VERSION = (\d+)/)[1];
 let hide; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true }, 6000) };
-$('ver').textContent = 'verzia ' + VERSION; $('ver').hidden = hosted;
-const offer = v => { $('newver').textContent = `Je tu nová verzia ${v}.`; $('update').hidden = false };
-$('upnow').onclick = () => { $('upnow').textContent = 'Aktualizujem…'; location.reload() }; $('uplater').onclick = () => { $('update').hidden = true };
+$('ver').textContent = tx('verzia ', 'version ') + VERSION; $('ver').hidden = hosted;
+const offer = v => { $('newver').textContent = tx(`Je tu nová verzia ${v}.`, `Version ${v} is available.`); $('update').hidden = false };
+$('upnow').onclick = () => { $('upnow').textContent = tx('Aktualizujem…', 'Updating…'); location.reload() }; $('uplater').onclick = () => { $('update').hidden = true };
 $('ver').onclick = async () => {
-  try { const v = await online(); if (v > VERSION) { toast(`Sťahujem verziu ${v}…`); location.reload() } else toast(`Máš najnovšiu verziu (${VERSION}).`) }
-  catch { toast('Teraz sa to nedá overiť. Skontroluj internet.') }
+  try { const v = await online(); if (v > VERSION) { toast(tx(`Sťahujem verziu ${v}…`, `Downloading version ${v}…`)); location.reload() } else toast(tx(`Máš najnovšiu verziu (${VERSION}).`, `You have the latest version (${VERSION}).`)) }
+  catch { toast(tx('Teraz sa to nedá overiť. Skontroluj internet.', 'This cannot be checked right now. Check your connection.')) }
 };
 if (!hosted) {
-  if (store.get('sa-ver', VERSION) < VERSION) toast(`Aplikácia sa aktualizovala na verziu ${VERSION}.`);
+  if (store.get('sa-ver', VERSION) < VERSION) toast(tx(`Aplikácia sa aktualizovala na verziu ${VERSION}.`, `The app was updated to version ${VERSION}.`));
   store.set('sa-ver', VERSION);
   let asking = false, asked = 0;
   const check = async (left = 4) => {  // right after waking up the network may not be ready, so try again shortly
