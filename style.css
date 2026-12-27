@@ -69,4 +69,3 @@ html{overscroll-behavior-y:contain}#pull{position:fixed;z-index:9;left:50%;top:0
 #pull.up{top:auto;bottom:0;transform:translateY(calc(-1*var(--d,0px)))}.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #last{min-width:143px}
 #games .foe,#games .foe:hover{background:#2c4f73}#games .foe .inf{color:#c9dcee}
-#help ol{margin:0 0 16px;padding-left:22px}#help li{margin:0 0 12px;color:var(--soft)}#help b{display:block;color:#fff}
