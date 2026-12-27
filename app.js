@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 43;                         // raise with every release: open apps compare it with the one online
+const VERSION = 44;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -520,7 +520,7 @@ async function more() {
       b.onclick = () => { try { openGame(x.pgn, {flip: black}); $('hist').close(); scrollTo(0, 0) } catch { $('herr').textContent = tx('Túto partiu sa nedá otvoriť.', 'This game cannot be opened.') } };
       $('games').append(b);
     }
-    const all = h.n[0] + h.n[1] + h.n[2]; $('tally').classList.remove('busy');
+    const all = h.n[0] + h.n[1] + h.n[2];
     $('tally').textContent = all ? tx(`Zobrazených ${all}: výhry ${h.n[0]}, prehry ${h.n[1]}, remízy ${h.n[2]}`, `Showing ${all}: ${h.n[0]} won, ${h.n[1]} lost, ${h.n[2]} drawn`) : tx('Žiadne partie sa nenašli.', 'No games found.');
     $('more').hidden = !h.q.length && !h.arch.length;
     if (!h.asked) {
@@ -532,14 +532,12 @@ async function more() {
     }
   } catch (e) {
     if (h !== H) return;
-    if ($('tally').classList.contains('busy')) { $('tally').classList.remove('busy'); $('tally').textContent = '' }
     $('herr').textContent = e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav meno.', 'There is no such player on chess.com. Correct the name.') : tx('chess.com neodpovedá. Skús to o chvíľu znova. Už rozobraté partie nájdeš v okne Nová partia.', 'chess.com is not responding. Try again in a moment. Games you already analysed are under New game.'); $('more').hidden = e.status === 404;
   } finally { if (h === H) { loading(false); $('more').disabled = false; $('more').textContent = tx('Staršie partie', 'Older games') } }
 }
 const LOAD = $('load').textContent;
-function loading(on) {                 // the button and the place of the list both show that games are on their way
+function loading(on) {                 // the button shows that games are on their way
   $('load').style.minWidth = $('load').offsetWidth + 'px'; $('load').disabled = on; $('load').textContent = on ? tx('Načítavam…', 'Loading…') : LOAD;
-  $('tally').classList.toggle('busy', on && !$('games').firstChild); if (on) $('tally').textContent = tx('Načítavam partie…', 'Loading games…');
 }
 function historyOf(u, both) { H = {both, u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = ''; $('late').textContent = ''; if (H.u) { loading(true); return more() } loading(false) }
 $('mine').hidden = hosted;

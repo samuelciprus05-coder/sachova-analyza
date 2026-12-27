@@ -69,4 +69,4 @@ html{overscroll-behavior-y:contain}#pull{position:fixed;z-index:9;left:50%;top:0
 #pull.up{top:auto;bottom:0;transform:translateY(calc(-1*var(--d,0px)))}.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #last{min-width:143px}
 #games .foe,#games .foe:hover{background:#2c4f73}#games .foe .inf{color:#c9dcee}
-#tally.busy::before{content:'';display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:3px solid #55524f;border-top-color:#81b64c;border-radius:50%;animation:spin .8s linear infinite}#load:disabled{opacity:.7}
+#load:disabled{opacity:.7}
