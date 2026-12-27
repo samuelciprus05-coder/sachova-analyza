@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 44;                         // raise with every release: open apps compare it with the one online
+const VERSION = 45;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -649,12 +649,13 @@ if (!hosted) document.addEventListener('visibilitychange', () => { if (document.
 // How many devices use the app: each one downloads a tiny file from this project's GitHub release once, and GitHub counts
 // the downloads. Nothing about the player is sent. Until that release exists, nothing happens
 const counter = async () => (await get('https://api.github.com/repos/samuelciprus05-coder/sachova-analyza/releases/tags/pocitadlo')).assets?.[0];
+const BEFORE = 5;                       // downloads before version 45, tests included; every device counts again from there
 async function counted() {              // shown only to the owner of the app
   $('count').textContent = ''; if (me() !== 'nevieshrat') return;
-  try { const f = await counter(); if (f) $('count').textContent = tx(`Počet zariadení s appkou: ${f.download_count}`, `Devices with the app: ${f.download_count}`) } catch {}
+  try { const f = await counter(); const n = Math.max(0, (f?.download_count ?? 0) - BEFORE); if (f) $('count').textContent = tx(`Počet zariadení s appkou: ${n}`, `Devices with the app: ${n}`) } catch {}
 }
-if (!hosted && location.hostname.endsWith('github.io') && !store.get('sa-counted', 0)) counter().then(async f => {
-  if (f) { await fetch(f.browser_download_url, {mode: 'no-cors', cache: 'no-store'}); store.set('sa-counted', 1) }
+if (!hosted && location.hostname.endsWith('github.io') && !store.get('sa-counted-45', 0)) counter().then(async f => {
+  if (f) { await fetch(f.browser_download_url, {mode: 'no-cors', cache: 'no-store'}); store.set('sa-counted-45', 1) }
 }).catch(() => {});
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('dblclick', e => e.preventDefault());
