@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 34;                         // raise with every release: open apps compare it with the one online
+const VERSION = 35;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -464,7 +464,7 @@ async function findGame(id, names) {
   const both = x => !/\/\d+$/.test(x.url) && names.length === 2 && names.every(n => [x.white, x.black].some(p => p.username.toLowerCase() === n.toLowerCase()));
   for (const [i, n] of [...names].sort((x, y) => own(x) - own(y)).entries()) try {
     for (const [j, a] of (await months(n)).slice(0, i && !bad ? 1 : 12).entries()) {
-      const list = j ? await month(a) : (await recent(n.toLowerCase(), a, l => l.some(is))).list, x = list.find(is) ?? top(list.filter(both)); if (x) return x;
+      const list = j ? await month(a) : (await recent(n.toLowerCase(), a, l => l.some(is))).list, x = list.find(is) ?? top(list.filter(both)); if (x) return own(n) ? x : {...x, foe: true};
     }
   } catch (e) { bad ??= e }
   if (bad) throw bad;
@@ -478,8 +478,18 @@ async function against(name) {
     for (const [i, a] of (await months(op)).slice(0, 2).entries()) if (x = top((i ? await month(a) : (await recent(op, a)).list).filter(q => [q.white, q.black].some(p => p.username.toLowerCase() === u)))) break;
     if (!x) return tx(`Partiu s hráčom ${op} som nenašiel. Skontroluj meno.`, `No game against ${op} found. Check the name.`);
     if (g && gid(g.pgn) === gid(x.pgn)) return tx(`Najnovšiu partiu s hráčom ${op} máš už otvorenú.`, `The newest game against ${op} is already open.`);
-    showGame(x);
+    showGame({...x, foe: true});
   } catch (e) { return e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav meno.', 'There is no such player on chess.com. Correct the name.') : tx('chess.com neodpovedá. Skús to o chvíľu znova.', 'chess.com is not responding. Try again in a moment.') }
+}
+// Nothing tells against whom a missing game was. A rematch is common, so try the last three opponents, at most once a
+// minute. A game that came from an opponent's list is marked foe until the player's own list has it
+let tried = 0;
+async function rematch(u) {
+  if (Date.now() - tried < 60000) return; tried = Date.now(); const last = top(known())?.end_time ?? 0, names = known().map(x => (x.black.username.toLowerCase() === u ? x.white : x.black).username.toLowerCase());
+  for (const op of [...new Set(names)].slice(0, 3)) try {
+    const [a] = await months(op), is = x => x.end_time > last && [x.white, x.black].some(p => p.username.toLowerCase() === u), x = a && top((await recent(op, a, l => l.some(is))).list.filter(is));
+    if (x) { remember([{...x, foe: true}]); return x }
+  } catch {}
 }
 function finder(why) {
   $('fwhy').textContent = why + ' ' + tx('Napíš meno súpera a partiu nájdem hneď.', 'Enter your opponent\'s name and the game will be found right away.');
@@ -512,9 +522,9 @@ async function more() {
     for (const x of h.q.splice(0, 30)) {
       const black = x.black.username.toLowerCase() === h.u, [me, op] = black ? [x.black, x.white] : [x.white, x.black];
       const k = me.result === 'win' ? 0 : op.result === 'win' ? 1 : 2, s = saved.find(y => gid(y.pgn) === gid(x.pgn)), acc = s?.acc?.[+black]; h.n[k]++;
-      const b = document.createElement('button'), c = (t, n) => { const e = document.createElement('span'); e.className = n; e.textContent = t; b.append(e); return e };
+      const b = document.createElement('button'); b.classList.toggle('foe', !!x.foe); const c = (t, n) => { const e = document.createElement('span'); e.className = n; e.textContent = t; b.append(e); return e };
       c(RES[k][0], 'res').style.background = RES[k][1]; c(`${op.username} (${op.rating})`, 'op');
-      c([black ? tx('čierne', 'black') : tx('biele', 'white'), TYPE[x.time_class] ?? x.time_class, ...([me.result, op.result].includes('abandoned') ? [tx('opustená', 'abandoned')] : []), new Date(x.end_time * 1000).toLocaleString(LOCALE, {day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'})].join(' · '), 'inf');
+      c([black ? tx('čierne', 'black') : tx('biele', 'white'), TYPE[x.time_class] ?? x.time_class, ...(x.foe ? [tx('podľa súpera', 'found by opponent')] : []), ...([me.result, op.result].includes('abandoned') ? [tx('opustená', 'abandoned')] : []), new Date(x.end_time * 1000).toLocaleString(LOCALE, {day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'})].join(' · '), 'inf');
       b.disabled = !played(x);
       c(b.disabled ? tx('bez ťahov', 'no moves') : s ? acc && acc !== '–' ? acc + ' %' : tx('rozobraté', 'analysed') : '', 'ac');
       b.onclick = () => { try { openGame(x.pgn, {flip: black}); $('hist').close(); scrollTo(0, 0) } catch { $('herr').textContent = tx('Túto partiu sa nedá otvoriť.', 'This game cannot be opened.') } };
@@ -527,7 +537,12 @@ async function more() {
       h.asked = true; if (h.fresh) return;
       const t = await missing(h.u, h.top ?? 0); if (h !== H) return;
       if (t && !h.both) return void historyOf(h.u, true);        // the statistics know about a newer game, so look properly
-      if (t || h.both) { $('latetext').textContent = stale(h.at, t); $('byname').hidden = h.u !== me(); $('late').hidden = false }
+      if ((t || h.both) && h.u === me()) { const x = await rematch(h.u); if (h !== H) return; if (x) return void historyOf(h.u) }
+      if (t && h.u === me()) {           // the missing game has its place in the list too, waiting for the opponent's name
+        const b = document.createElement('button'); b.className = 'foe';
+        for (const [n, s] of [['res', '?'], ['op', tx('Nová partia', 'New game')], ['inf', `${clock(t)} · ${tx('ťukni a napíš meno súpera', "tap and enter the opponent's name")}`]]) { const e = document.createElement('span'); e.className = n; e.textContent = s; b.append(e) }
+        b.onclick = () => finder(stale(h.at, t)); $('games').prepend(b);
+      } else if (t || h.both) { $('latetext').textContent = stale(h.at, t); $('byname').hidden = h.u !== me(); $('late').hidden = false }
     }
   } catch (e) {
     if (h !== H) return;
@@ -564,7 +579,8 @@ async function latest(auto) {
   busy = true; clearTimeout(again); if (auto !== 'due') tries = 0; $('last').textContent = tx('Hľadám…', 'Looking…'); let said = LAST;
   try {
     const seen = store.get('sa-last', ''), arch = (await months(u)).slice(0, 3), r = arch[0] ? await recent(u, arch[0]) : {list: [], fresh: true};
-    remember(r.list); let x = top(known()); for (const a of arch.slice(1)) { if (x) break; x = top(await month(a)) }
+    remember(r.list); if (!r.fresh && auto !== 'due') await rematch(u);
+    let x = top(known()); for (const a of arch.slice(1)) { if (x) break; x = top(await month(a)) }
     if (!r.fresh && tries++ < 20) again = setTimeout(() => { if (!document.hidden) latest('due') }, Math.min(Math.max(r.next - Date.now() + 5000, 120000), LIFE + 60000));
     if (!x) return ask(tx('Za posledné mesiace som nenašiel žiadnu dohranú partiu.', 'No finished game found in the last months.'));
     if (auto && (busyDialog() || auto !== 'start' && gid(x.pgn) === seen)) return;
