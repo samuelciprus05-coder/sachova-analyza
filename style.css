@@ -62,7 +62,7 @@ dialog button:not(.cta){background:#454341}dialog button:not(.cta):hover{backgro
 #gear,#fresh{display:grid;place-items:center;width:44px;padding:0}#set .row{flex-wrap:wrap}
 nav button{padding-inline:4px}@media(max-width:360px){nav button{font-size:14px;padding-inline:0}}#toast{width:max-content}
 dialog:focus,dialog:focus-visible{outline:none}#games button:disabled{opacity:.6;cursor:default}
-#late{margin:4px 0 8px;color:#f7c631}#late:empty{display:none}
+#late{margin:8px 0 12px;color:#f7c631}#late p{margin:0 0 8px}#late button{color:#fff}#ferr{color:#ff9a8f;font-weight:600;margin:10px 0}#ferr:empty{display:none}#find .row{flex-wrap:wrap}#fwhy{margin:0 0 4px;color:var(--soft)}
 #update{position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:#454239;font-weight:600;box-shadow:0 4px 16px #0008}#update[hidden]{display:none}#newver{flex:1}
 #fresh[hidden],#pull[hidden]{display:none}.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
 html{overscroll-behavior-y:contain}#pull{position:fixed;z-index:9;left:50%;top:0;margin-left:-22px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:#454239;color:#aaa;box-shadow:0 4px 16px #0008;transform:translateY(var(--d,0))}#pull.go{background:var(--green,#81b64c);color:#fff}

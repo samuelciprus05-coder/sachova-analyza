@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 33;                         // raise with every release: open apps compare it with the one online
+const VERSION = 34;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -365,40 +365,47 @@ const reset = () => { $('name').value = store.get('sa-user', ''); $('speed').val
 const save = () => {                 // returns whether the player changed
   store.set('sa-speed', $('speed').value); const n = $('name').value.trim(), old = store.get('sa-user', '');
   if (!n || hosted || n.toLowerCase() === old.toLowerCase()) return false;
-  store.set('sa-user', n); store.set('sa-last', ''); store.set('sa-x', null); $('user').value = n; return true;
+  store.set('sa-user', n); store.set('sa-last', ''); store.set('sa-new', []); $('user').value = n; return true;
 };
 $('nameset').hidden = hosted; $('gear').onclick = () => { reset(); $('set').showModal() };
 $('sclose').onclick = () => $('set').close(); $('set').onclose = reset;
 $('sform').onsubmit = e => { e.preventDefault(); const other = save(), lang = $('lang').value; $('set').close();
-  if (lang !== tx('sk', 'en')) { store.set('sa-lang', lang); return location.reload() }
+  if (lang !== tx('sk', 'en')) { store.set('sa-lang', lang); return restart() }
   other ? latest(false) : toast(tx('Uložené.', 'Saved.')) };
 $('redo').onclick = () => { save(); $('set').close(); openGame(g.pgn, {fresh: true, sample: g.sample, flip}) };
 const HOW = tx('Otvor odkaz v Safari, na stránke partie ťukni na Zdieľať, prepni na PGN, skopíruj ho a vlož sem.', 'Open the link in your browser, tap Share on the game page, switch to PGN, copy it and paste it here.');
 $('form').onsubmit = async e => {
   e.preventDefault(); const t = $('pgn').value.trim(), err = m => { $('err').textContent = m };
   const id = t.match(/chess\.com\/(?:[\w-]+\/)*(\d{6,})/)?.[1];
+  if (!hosted && /^@?[\w-]{3,25}$/.test(t)) {    // just a name: the newest game against that opponent
+    err(tx('Hľadám partiu…', 'Looking for the game…')); const bad = await against(t); err(bad ?? ''); if (!bad) { $('pgn').value = ''; done() }
+    return;
+  }
   if (id && !/^\s*\[|\b1\./.test(t)) {          // a shared link such as "Check out this #chess game: a vs b - https://…"
     if (hosted) return err(tx('Táto verzia nemá prístup na chess.com, preto odkaz nenačíta. ', 'This version cannot reach chess.com, so it cannot load links. ') + HOW);
-    const names = t.match(/([\w-]+) vs\.? ([\w-]+)/i), who = names ? names.slice(1, 3) : [$('user').value.trim()].filter(Boolean);
-    if (!who.length) return err(tx('Vlož celý zdieľaný text aj s menami hráčov, aby som partiu našiel.', 'Paste the whole shared text including the player names, so the game can be found.'));
+    const names = t.match(/([\w-]+) vs\.? ([\w-]+)/i)?.slice(1, 3) ?? [$('user').value.trim()].filter(Boolean);
+    if (!names.length) return err(tx('Vlož celý zdieľaný text aj s menami hráčov, aby som partiu našiel.', 'Paste the whole shared text including the player names, so the game can be found.'));
     err(tx('Hľadám partiu…', 'Looking for the game…'));
     try {
-      const x = await findGame(id, who[0]); if (!x) return err(tx('Partiu som nenašiel. Musí byť dohraná a najviac rok stará. ', 'Game not found. It must be finished and at most a year old. ') + HOW);
-      const me = store.get('sa-user', '').toLowerCase();
-      openGame(x.pgn, {flip: !!me && x.black.username.toLowerCase() === me}); $('pgn').value = ''; $('dlg').close();
+      const x = await findGame(id, names); if (!x) return err(tx('Partiu som nenašiel. Skús sem napísať len meno súpera. Ak to nepomôže: ', 'Game not found. Try entering just your opponent\'s name. If that does not help: ') + HOW);
+      showGame(x); $('pgn').value = ''; done();
     } catch { err(tx('chess.com neodpovedá alebo sa partia nedá prečítať. ', 'chess.com is not responding, or the game cannot be read. ') + HOW) }
     return;
   }
   try { openGame(t, {fresh: true}); $('pgn').value = ''; $('dlg').close() }
-  catch { err(t ? tx('Toto PGN sa nedá prečítať. Skopíruj ho z chess.com celé. Varianty ako Chess960 nefungujú.', 'This PGN cannot be read. Copy all of it from chess.com. Variants such as Chess960 do not work.') : tx('Najprv vlož PGN alebo odkaz.', 'Paste a PGN or a link first.')) }
+  catch { err(t ? tx('Toto PGN sa nedá prečítať. Skopíruj ho z chess.com celé. Varianty ako Chess960 nefungujú.', 'This PGN cannot be read. Copy all of it from chess.com. Variants such as Chess960 do not work.') : tx('Najprv vlož odkaz, PGN alebo meno súpera.', 'Enter a link, a PGN or an opponent\'s name first.')) }
 };
 
 /* ---------- chess.com import (only when self-hosted) ---------- */
-const get = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw r; return r.json() };
-const months = async u => (await get(`https://api.chess.com/pub/player/${encodeURIComponent(u.toLowerCase())}/games/archives`)).archives.reverse();
-// The same game can come from two places with different links, so tell games apart by players and start
+const PLAYER = 'https://api.chess.com/pub/player/', me = () => store.get('sa-user', '').toLowerCase();
+const load = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw r; return r };
+const get = async url => (await load(url)).json();
+const months = async u => (await get(`${PLAYER}${encodeURIComponent(u.toLowerCase())}/games/archives`)).archives.reverse();
+// The same game can come from several places with different links, so tell games apart by players and start
 const tag = (pgn, k) => pgn?.match(new RegExp(`^\\[${k} "(.*)"\\]`, 'm'))?.[1] ?? '';
 const gid = pgn => tag(pgn, 'UTCTime') ? ['White', 'Black', 'UTCDate', 'UTCTime'].map(k => tag(pgn, k)).join('|') : pgn;
+const uid = x => gid(x.pgn) ?? x.url;
+const merge = list => { const have = new Set(); return list.filter(x => !have.has(uid(x)) && have.add(uid(x))).sort((x, y) => y.end_time - x.end_time) };
 function fromFile(text) {            // the month's PGN file in the shape of the month's list
   return text.split(/\n\s*\n(?=\[Event )/).filter(p => tag(p, 'EndDate')).map(p => {
     const [s, inc] = tag(p, 'TimeControl').split('+'), t = +s + 40 * (inc ?? 0), res = tag(p, 'Result'), left = /abandoned/.test(tag(p, 'Termination'));
@@ -407,46 +414,100 @@ function fromFile(text) {            // the month's PGN file in the shape of the
       time_class: s.includes('/') ? 'daily' : t < 180 ? 'bullet' : t < 600 ? 'blitz' : 'rapid', white: who('White', '1-0'), black: who('Black', '0-1')};
   });
 }
-// chess.com answers a question with the same copy for up to half an hour after it was first asked. So asking early
-// spoils the answer for the game being played. The month's list is asked first; the month's file and the list of games
-// at one time control are separate copies, kept in reserve. 'sa-asked' remembers when each was last used
-const using = k => store.set('sa-asked', {...store.get('sa-asked', {}), [k]: Date.now()});
-async function fileOf(a) {
-  using('file'); const r = await fetch(a + '/pgn', {cache: 'no-cache'}); if (!r.ok) throw r; return fromFile(await r.text());
-}
-async function kindOf(u, pgn) {      // games at the time control of the last known one
-  const t = tag(pgn, 'TimeControl').match(/^(\d+)(?:\+(\d+))?$/); if (!t) return [];
-  using('kind'); return (await get(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/games/live/${t[1]}/${t[2] ?? 0}`)).games;
-}
-async function month(a, both) {
-  let list = [], bad; try { list = (await get(a)).games } catch (e) { bad = e }
-  if (both || bad) try {
-    const have = new Set(list.map(x => gid(x.pgn))); list = list.concat((await fileOf(a)).filter(x => !have.has(gid(x.pgn))));
-  } catch { if (bad) throw bad }
-  return list;
-}
-async function findGame(id, user) {
-  for (const a of (await months(user)).slice(0, 12)) { const x = (await get(a)).games.find(q => q.url.endsWith('/' + id)); if (x) return x }
-}
-if (hosted) $('hint').textContent = tx('Odkaz nestačí, treba PGN. ', 'A link is not enough, the PGN is needed. ') + HOW; $('user').value = store.get('sa-user', '');
 // A game abandoned at once can come without moves; it is listed but cannot be analysed
 const played = x => /(^|\s)1\.\s*[a-hNO]/.test((x.pgn ?? '').replace(/^\[.*$/gm, ''));
+const top = list => [...list].sort((x, y) => y.end_time - x.end_time).find(x => x.rules === 'chess' && played(x));
+// The player's ten newest games seen anywhere: an older answer must not hide them
+const known = () => store.get('sa-new', []), remember = list => store.set('sa-new', merge([...list.filter(x => x.rules === 'chess'), ...known()]).slice(0, 10));
+if (store.get('sa-x', null)) { remember([store.get('sa-x')]); store.set('sa-x', null) }      // up to version 33
+// When chess.com made an answer. It writes "Sunday, 27-Dec-2026 14:57:33 GMT+0000", which not every browser can read
+const made = r => {
+  const [, d, m, y, t] = (r.headers.get('last-modified') ?? '').match(/(\d\d)[- ](\w{3})[- ](\d{4}) ([\d:]{8})/) ?? [];
+  return y ? Date.UTC(y, 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m) / 3, d, ...t.split(':')) : 0;
+};
+const month = async a => { try { return (await get(a)).games } catch (e) { try { return fromFile(await (await load(a + '/pgn')).text()) } catch { throw e } } };
+// chess.com repeats an answer for about half an hour after it was first asked for, so a question asked before the end of
+// a game hides that game. A player's games are at three addresses, each with its own stored answer: ask one after another
+// and stop at the first one made just now, so that the others stay unused for the next game.
+// fresh: there was such an answer; at: when the newest was made; next: when the first of them runs out
+const LIFE = 1.8e6;
+async function recent(u, a, enough = () => false) {
+  const out = {list: [], at: 0, next: Infinity, fresh: false}, had = u === me() ? known()[0]?.end_time ?? 0 : 0; let bad;
+  const kind = () => {                 // all games at the time control of the player's last one
+    const t = tag((known()[0] ?? top(out.list))?.pgn, 'TimeControl').match(/^(\d+)(?:\+(\d+))?$/); return t && `${PLAYER}${encodeURIComponent(u)}/games/live/${t[1]}/${t[2] ?? 0}`;
+  };
+  for (const where of [() => a, () => a + '/pgn', kind]) {
+    const url = where(); if (!url) continue;
+    try {
+      const r = await load(url), {[url]: before = 0, ...rest} = store.get('sa-made', {}), last = top(out.list)?.end_time ?? 0;
+      const t = made(r) || (Date.now() - before > LIFE ? Date.now() : before);      // without the date, go by when it was last asked
+      let list = url.endsWith('/pgn') ? fromFile(await r.text()) : (await r.json()).games; if (where === kind) list = list.filter(x => x.end_time > last);
+      store.set('sa-made', Object.fromEntries([...Object.entries(rest), [url, t]].slice(-12)));
+      out.list = merge([...out.list, ...list]); out.at = Math.max(out.at, t); out.next = Math.min(out.next, t + LIFE);
+      // one time control says nothing about the others, so there only a new game counts
+      out.fresh = t !== before && t > Date.now() - 60000 && (where !== kind || list.some(x => x.end_time > had));
+    } catch (e) { bad ??= e }
+    if (out.fresh || out.list.length && enough(out.list)) return out;
+  }
+  if (!out.list.length && bad) throw bad;
+  return out;
+}
+const done = () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); scrollTo(0, 0) };
+function showGame(x) {                     // opens a game and, if it is the player's own, keeps it for the history
+  const u = me(), black = x.black.username.toLowerCase() === u; openGame(x.pgn, {flip: black});
+  if (black || x.white.username.toLowerCase() === u) { remember([x]); if (uid(known()[0]) === uid(x)) store.set('sa-last', gid(x.pgn)) }
+}
+// A shared game is looked up in the opponent's list first: hardly anybody asks for that one, so it is up to date
+async function findGame(id, names) {
+  const is = x => x.url.endsWith('/' + id), own = n => n.toLowerCase() === me(); let bad;
+  // the month's file has other links, so a game that is only there is told by its players
+  const both = x => !/\/\d+$/.test(x.url) && names.length === 2 && names.every(n => [x.white, x.black].some(p => p.username.toLowerCase() === n.toLowerCase()));
+  for (const [i, n] of [...names].sort((x, y) => own(x) - own(y)).entries()) try {
+    for (const [j, a] of (await months(n)).slice(0, i && !bad ? 1 : 12).entries()) {
+      const list = j ? await month(a) : (await recent(n.toLowerCase(), a, l => l.some(is))).list, x = list.find(is) ?? top(list.filter(both)); if (x) return x;
+    }
+  } catch (e) { bad ??= e }
+  if (bad) throw bad;
+}
+// Opens the newest game against an opponent, from the opponent's list for the same reason. Returns what went wrong
+async function against(name) {
+  const u = me(), op = name.trim().replace(/^@/, '').toLowerCase(); let x;
+  if (!u) return tx('Najprv si v nastaveniach (ozubené koliesko) ulož svoje meno.', 'First save your own name in the settings (the gear).');
+  if (op === u) return tx('To je tvoje meno. Napíš meno súpera.', 'That is your own name. Enter your opponent\'s name.');
+  try {
+    for (const [i, a] of (await months(op)).slice(0, 2).entries()) if (x = top((i ? await month(a) : (await recent(op, a)).list).filter(q => [q.white, q.black].some(p => p.username.toLowerCase() === u)))) break;
+    if (!x) return tx(`Partiu s hráčom ${op} som nenašiel. Skontroluj meno.`, `No game against ${op} found. Check the name.`);
+    if (g && gid(g.pgn) === gid(x.pgn)) return tx(`Najnovšiu partiu s hráčom ${op} máš už otvorenú.`, `The newest game against ${op} is already open.`);
+    showGame(x);
+  } catch (e) { return e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav meno.', 'There is no such player on chess.com. Correct the name.') : tx('chess.com neodpovedá. Skús to o chvíľu znova.', 'chess.com is not responding. Try again in a moment.') }
+}
+function finder(why) {
+  $('fwhy').textContent = why + ' ' + tx('Napíš meno súpera a partiu nájdem hneď.', 'Enter your opponent\'s name and the game will be found right away.');
+  $('foe').value = $('ferr').textContent = ''; $('find').showModal();
+}
+$('fform').onsubmit = async e => {
+  e.preventDefault(); if (!$('foe').value.trim()) return $('foe').focus(); if ($('fgo').disabled) return;
+  $('fgo').disabled = true; $('ferr').textContent = tx('Hľadám partiu…', 'Looking for the game…'); const bad = await against($('foe').value);
+  $('fgo').disabled = false; $('ferr').textContent = bad ?? ''; if (!bad) done();
+};
+$('fclose').onclick = () => $('find').close(); $('fpaste').hidden = $('paste').hidden; $('fpaste').onclick = () => { $('find').close(); $('paste').click() };
+if (hosted) $('hint').textContent = tx('Odkaz nestačí, treba PGN. ', 'A link is not enough, the PGN is needed. ') + HOW; $('user').value = store.get('sa-user', '');
 // History: every standard game of the player, newest first, 30 at a time
 let H = null;
 const TYPE = {bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: tx('Denná', 'Daily')}, RES = [[tx('Výhra', 'Win'), '#81b64c'], [tx('Prehra', 'Loss'), '#fa412d'], [tx('Remíza', 'Draw'), '#8b8987']];
 async function more() {
   const h = H; $('more').disabled = true; $('more').textContent = tx('Načítavam…', 'Loading…'); $('more').hidden = false; $('herr').textContent = '';
   try {
-    h.arch ??= await months(h.u); const had = h.u === store.get('sa-user', '').toLowerCase() && !h.top && store.get('sa-x', null);
+    h.arch ??= await months(h.u);
     while (h.q.length < 30 && h.arch.length) {
-      h.q.push(...(await month(h.arch[0], h.both)).filter(x => x.rules === 'chess').sort((x, y) => y.end_time - x.end_time)); h.arch.shift();
-      if (h.both && h.q[0]) try {
-        const have = new Set(h.q.map(x => gid(x.pgn))), top = h.q[0].end_time;
-        h.q.unshift(...(await kindOf(h.u, h.q[0].pgn)).filter(x => x.rules === 'chess' && x.end_time > top && !have.has(gid(x.pgn))).sort((x, y) => y.end_time - x.end_time));
-      } catch {}
-      h.both = false;
+      let list;
+      if (h.ids) list = await month(h.arch[0]);
+      else {                             // the newest month; opening the history asks only once, the button until the answer is up to date
+        const r = await recent(h.u, h.arch[0], () => !h.both); list = r.list; Object.assign(h, {ids: new Set(), fresh: r.fresh, at: r.at});
+        if (h.u === me()) { remember(list); list = [...list, ...known()] }
+      }
+      h.q.push(...merge(list).filter(x => x.rules === 'chess' && !h.ids.has(uid(x)) && h.ids.add(uid(x)))); h.arch.shift();
     }
-    if (had && h.q[0]?.end_time < had.end_time) h.q.unshift(had);
     h.top ??= h.q[0]?.end_time; if (h !== H) return; if (!store.get('sa-user', '')) store.set('sa-user', h.u); const saved = store.get('sa-games', []);
     for (const x of h.q.splice(0, 30)) {
       const black = x.black.username.toLowerCase() === h.u, [me, op] = black ? [x.black, x.white] : [x.white, x.black];
@@ -462,62 +523,63 @@ async function more() {
     const all = h.n[0] + h.n[1] + h.n[2];
     $('tally').textContent = all ? tx(`Zobrazených ${all}: výhry ${h.n[0]}, prehry ${h.n[1]}, remízy ${h.n[2]}`, `Showing ${all}: ${h.n[0]} won, ${h.n[1]} lost, ${h.n[2]} drawn`) : tx('Žiadne partie sa nenašli.', 'No games found.');
     $('more').hidden = !h.q.length && !h.arch.length;
-    if (!h.asked) { h.asked = true; const t = await missing(h.u, h.top ?? 0); if (t && h === H) $('late').textContent = tx(`chess.com eviduje novšiu partiu z ${clock(t)}, ale jej ťahy ešte nezverejnil. Skús Načítať partie neskôr.`, `chess.com has a newer game from ${clock(t)}, but has not published its moves yet. Try Load games later.`) }
+    if (!h.asked) {
+      h.asked = true; if (h.fresh) return;
+      const t = await missing(h.u, h.top ?? 0); if (h !== H) return;
+      if (t && !h.both) return void historyOf(h.u, true);        // the statistics know about a newer game, so look properly
+      if (t || h.both) { $('latetext').textContent = stale(h.at, t); $('byname').hidden = h.u !== me(); $('late').hidden = false }
+    }
   } catch (e) {
     if (h !== H) return;
     $('herr').textContent = e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav meno.', 'There is no such player on chess.com. Correct the name.') : tx('chess.com neodpovedá. Skús to o chvíľu znova. Už rozobraté partie nájdeš v okne Nová partia.', 'chess.com is not responding. Try again in a moment. Games you already analysed are under New game.'); $('more').hidden = e.status === 404;
   } finally { if (h === H) { $('more').disabled = false; $('more').textContent = tx('Staršie partie', 'Older games') } }
 }
-function historyOf(u, both) { H = {both, u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = $('late').textContent = ''; if (H.u) return more() }
+function historyOf(u, both) { H = {both, u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = ''; $('late').hidden = true; if (H.u) return more() }
 $('mine').hidden = hosted;
 $('fresh').onclick = async () => { $('fresh').classList.add('spin'); await historyOf($('user').value, true); $('fresh').classList.remove('spin') }; $('mine').onclick = () => { $('user').value = store.get('sa-user', ''); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
 function welcome() { $('hist').showModal(); $('tally').textContent = tx('Vitaj! Napíš svoje meno na chess.com a uvidíš svoje partie. Stačí raz, zmeniť ho môžeš v nastaveniach (ozubené koliesko).', 'Welcome! Enter your chess.com username to see your games. Once is enough; you can change it in the settings (the gear).') }
 $('who').onsubmit = e => { e.preventDefault(); $('user').blur(); historyOf($('user').value, true) };
-$('more').onclick = more; $('hclose').onclick = () => $('hist').close();
+$('more').onclick = more; $('hclose').onclick = () => $('hist').close(); $('byname').onclick = () => finder($('latetext').textContent);
 
-// The newest finished game of the saved player. auto 'start' always shows it, 'return' only one not opened yet; false is the button
-const busyDialog = () => $('dlg').open || $('hist').open || $('set').open;
-let busy = false;
-// chess.com updates a player's statistics at once but the list of games sometimes later.
-// Returns the time of a game that is already counted there and still missing from the list.
-const clock = t => new Date(t * 1000).toLocaleString(LOCALE, {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'});
+const busyDialog = () => !!document.querySelector('dialog[open]');
+const clock = t => { const d = new Date(t * 1000); return d.toLocaleString(LOCALE, {...(d.toDateString() === new Date().toDateString() ? {} : {day: 'numeric', month: 'numeric'}), hour: '2-digit', minute: '2-digit'}) };
+const stale = (at, t) => t ? tx(`chess.com eviduje novšiu partiu z ${clock(t)}, ale ešte ju neposlal.`, `chess.com has a newer game from ${clock(t)}, but has not sent it yet.`)
+  : at ? tx(`Zoznam od chess.com je ešte z ${clock(at / 1000)}.`, `The list from chess.com is still from ${clock(at / 1000)}.`) : tx('chess.com novšiu partiu ešte neposlal.', 'chess.com has not sent a newer game yet.');
+// Returns the time of a game that chess.com already counts in the player's statistics and the list does not have yet
 async function missing(u, newest) {
   try {
-    const s = await get(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/stats`);
+    const s = await get(`${PLAYER}${encodeURIComponent(u)}/stats`);
     const t = Math.max(0, ...['chess_daily', 'chess_rapid', 'chess_blitz', 'chess_bullet'].map(k => s[k]?.last?.date ?? 0));
     return t > newest + 60 ? t : 0;
   } catch { return 0 }
 }
-// Looks when the app opens, comes back or the button is tapped; after the last two also once a minute for half an hour while it is on screen
-let again = 0, tries = 0, told = '';
-function retry() { clearTimeout(again); if (tries++ < 30) again = setTimeout(() => document.hidden ? 0 : latest('retry'), 60000) }
+// The newest finished game of the saved player. auto: 'start' always shows it; 'return' only one not opened yet, and only
+// looks after a break long enough for a game; 'due' when a stored answer has just run out. Without auto somebody asked for it
+let busy = false, again = 0, tries = 0, told = '', left = 0;
 const LAST = tx('Posledná partia', 'Last game');
 async function latest(auto) {
-  const u = store.get('sa-user', '').toLowerCase(), ask = m => { if (!auto) toast(m) };
+  const u = me(), ask = m => { if (!auto) toast(m) };
   if (!u) { if (!auto) welcome(); return }
-  if (busy) return; busy = true; clearTimeout(again); if (auto !== 'retry') tries = 0; $('last').textContent = tx('Hľadám…', 'Looking…'); let said = LAST;
+  if (busy || auto === 'return' && Date.now() - left < 90000) return;
+  busy = true; clearTimeout(again); if (auto !== 'due') tries = 0; $('last').textContent = tx('Hľadám…', 'Looking…'); let said = LAST;
   try {
-    const list = (await months(u)).slice(0, 3), seen = store.get('sa-last', '');
-    const top = l => l.filter(q => q.rules === 'chess' && played(q)).sort((p, q) => q.end_time - p.end_time)[0];
-    const had = store.get('sa-x', null), later = x => had && had.end_time > (x?.end_time ?? 0) ? had : x;   // an old copy must not hide a newer game
-    let x; for (const a of list) if (x = top(await month(a))) break;
-    x = later(x);
-    const known = () => !x || gid(x.pgn) === seen || gid(x.pgn) === gid(g?.pgn), asked = store.get('sa-asked', {});
-    const spare = auto === 'retry' ? [] : [['file', () => fileOf(list[0])], ['kind', () => kindOf(u, x?.pgn)]].sort((p, q) => (asked[p[0]] ?? 0) - (asked[q[0]] ?? 0));
-    for (const [k, load] of auto ? spare.filter(([k]) => Date.now() - (asked[k] ?? 0) > 1.8e6).slice(0, 1) : spare) {   // by itself only one, and only when its copy has run out
-      if (!known()) break;
-      try { const y = top(await load()); if (y && y.end_time > (x?.end_time ?? 0)) x = y } catch {}
-    }
+    const seen = store.get('sa-last', ''), arch = (await months(u)).slice(0, 3), r = arch[0] ? await recent(u, arch[0]) : {list: [], fresh: true};
+    remember(r.list); let x = top(known()); for (const a of arch.slice(1)) { if (x) break; x = top(await month(a)) }
+    if (!r.fresh && tries++ < 20) again = setTimeout(() => { if (!document.hidden) latest('due') }, Math.min(Math.max(r.next - Date.now() + 5000, 120000), LIFE + 60000));
     if (!x) return ask(tx('Za posledné mesiace som nenašiel žiadnu dohranú partiu.', 'No finished game found in the last months.'));
-    store.set('sa-x', x);
-    const me = x.black.username.toLowerCase() === u, when = clock(x.end_time);
-    const what = `${(me ? x.white : x.black).username}, ${tx('dohraná', 'finished')} ${when}`;
-    if (auto && (busyDialog() || (auto !== 'start' && gid(x.pgn) === seen))) return;
-    if (auto === 'retry' && (ply || line.length)) { if (told !== gid(x.pgn)) toast(tx(`Nová partia je tu: ${what}. Ťukni na Posledná partia.`, `A new game is here: ${what}. Tap Last game.`)); told = gid(x.pgn); return }
-    if (g && gid(g.pgn) === gid(x.pgn)) { store.set('sa-last', gid(x.pgn)); if (!auto) said = tx('Nič nové', 'Nothing new'); return }
-    openGame(x.pgn, {flip: me}); store.set('sa-last', gid(x.pgn));
+    if (auto && (busyDialog() || auto !== 'start' && gid(x.pgn) === seen)) return;
+    if (auto === 'due' && (ply || line.length)) {
+      const what = `${(x.black.username.toLowerCase() === u ? x.white : x.black).username}, ${tx('dohraná', 'finished')} ${clock(x.end_time)}`;
+      if (told !== gid(x.pgn)) toast(tx(`Nová partia je tu: ${what}. Ťukni na Posledná partia.`, `A new game is here: ${what}. Tap Last game.`)); told = gid(x.pgn); return;
+    }
+    if (g && gid(g.pgn) === gid(x.pgn)) {
+      store.set('sa-last', gid(x.pgn)); if (auto) return;
+      if (r.fresh) said = tx('Nič nové', 'Nothing new'); else { const why = stale(r.at, await missing(u, x.end_time)); if (!busyDialog()) finder(why) }
+      return;
+    }
+    showGame(x); store.set('sa-last', gid(x.pgn));
   } catch (e) { ask(e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav ho v nastaveniach (ozubené koliesko).', 'There is no such player on chess.com. Correct the name in the settings (the gear).') : tx('chess.com neodpovedá. Skús to o chvíľu znova.', 'chess.com is not responding. Try again in a moment.')) }
-  finally { busy = false; if (auto !== 'start') retry(); $('last').textContent = said; if (said !== LAST) setTimeout(() => { if (!busy) $('last').textContent = LAST }, 2000) }
+  finally { busy = false; $('last').textContent = said; if (said !== LAST) setTimeout(() => { if (!busy) $('last').textContent = LAST }, 2000) }
 }
 $('last').hidden = hosted; $('last').onclick = () => latest(false);
 
@@ -526,6 +588,9 @@ const ro = new ResizeObserver(() => g && graph(g.m.map((_, i) => judged(i)))); r
 ready = eng.init();
 try { book = await (await fetch('openings.json')).json() } catch {}   // without it, no move counts as book
  ready.catch(() => {});
+// When the app itself reloads, it returns to the same game and move and does not look for a new game
+function restart() { store.set('sa-back', {at: Date.now(), pgn: g?.pgn, sample: g?.sample, ply, flip}); location.reload() }
+let back = store.get('sa-back', null); store.set('sa-back', null); if (back && Date.now() - back.at > 20000) back = null;
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({pgn: g?.pgn, sample: g?.sample, ply, flip, draft: $('pgn').value}));
 const boot = (d = {}) => {
@@ -534,15 +599,15 @@ const boot = (d = {}) => {
   try { openGame(pgn ?? SAMPLE, {sample: pgn ? d.sample : true, ply: d.ply, flip: d.flip, ms: pgn ? undefined : 250}) }
   catch { openGame(SAMPLE, {sample: true, ms: 250}) }
 };
-hot?.ready ? hot.ready(boot) : boot(hot?.data);
+hot?.ready ? hot.ready(boot) : boot(hot?.data ?? back ?? undefined);
 // A Home Screen app can stay open for days, so whenever it comes back it looks for a newer version and offers it
 const online = async () => +(await (await fetch('app.js?check', {cache: 'no-store'})).text()).match(/VERSION = (\d+)/)[1];
 let hide; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true }, 6000) };
 $('ver').textContent = tx('verzia ', 'version ') + VERSION; $('ver').hidden = hosted;
 const offer = v => { $('newver').textContent = tx(`Je tu nová verzia ${v}.`, `Version ${v} is available.`); $('update').hidden = false };
-$('upnow').onclick = () => { $('upnow').textContent = tx('Aktualizujem…', 'Updating…'); location.reload() }; $('uplater').onclick = () => { $('update').hidden = true };
+$('upnow').onclick = () => { $('upnow').textContent = tx('Aktualizujem…', 'Updating…'); restart() }; $('uplater').onclick = () => { $('update').hidden = true };
 $('ver').onclick = async () => {
-  try { const v = await online(); if (v > VERSION) { toast(tx(`Sťahujem verziu ${v}…`, `Downloading version ${v}…`)); location.reload() } else toast(tx(`Máš najnovšiu verziu (${VERSION}).`, `You have the latest version (${VERSION}).`)) }
+  try { const v = await online(); if (v > VERSION) { toast(tx(`Sťahujem verziu ${v}…`, `Downloading version ${v}…`)); restart() } else toast(tx(`Máš najnovšiu verziu (${VERSION}).`, `You have the latest version (${VERSION}).`)) }
   catch { toast(tx('Teraz sa to nedá overiť. Skontroluj internet.', 'This cannot be checked right now. Check your connection.')) }
 };
 if (!hosted) {
@@ -569,7 +634,7 @@ addEventListener('touchstart', e => {
 addEventListener('touchmove', e => { if (pull) far(dragged(e)) }, {passive: true});
 addEventListener('touchend', () => { const go = pull && !$('pull').hidden && $('pull').classList.contains('go'); pull = null; far(0); if (go) latest(false) });
 addEventListener('touchcancel', () => { pull = null; far(0) });
-if (!hosted) store.get('sa-user', '') ? latest('start') : welcome();
-if (!hosted) document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('sa-user', '')) latest('return') });
+if (!hosted) !me() ? welcome() : !back && latest('start');
+if (!hosted) document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else if (me()) latest('return') });
 if (!hosted && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('dblclick', e => e.preventDefault());
