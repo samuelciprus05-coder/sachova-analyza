@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 27;                         // raise with every release: open apps compare it with the one online
+const VERSION = 28;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -441,11 +441,13 @@ async function missing(u, newest) {
     return t > newest + 60 ? t : 0;
   } catch { return 0 }
 }
-// Looks once: when the app opens, when it comes back and when the button is tapped. No polling, to spare the battery
+// Looks when the app opens, comes back or the button is tapped, then once a minute for half an hour while it is on screen
+let again = 0, tries = 0;
+function retry() { clearTimeout(again); if (tries++ < 30) again = setTimeout(() => document.hidden ? 0 : latest('retry'), 60000) }
 async function latest(auto) {
   const u = store.get('sa-user', '').toLowerCase(), ask = m => { if (!auto) toast(m) };
   if (!u) { if (!auto) welcome(); return }
-  if (busy) return; busy = true; $('last').textContent = 'Hľadám…';
+  if (busy) return; busy = true; clearTimeout(again); if (auto !== 'retry') tries = 0; $('last').textContent = 'Hľadám…';
   try {
     let x, newest = 0; for (const a of (await months(u)).slice(0, 3)) {
       const all = (await get(a)).games; newest = Math.max(newest, ...all.map(q => q.end_time));
@@ -453,13 +455,14 @@ async function latest(auto) {
     }
     if (!x) return ask('Za posledné mesiace som nenašiel žiadnu dohranú partiu.');
     const me = x.black.username.toLowerCase() === u, when = clock(x.end_time), late = await missing(u, newest);
-    const wait = late ? `Novšiu partiu (${clock(late)}) chess.com ešte neposlal. O pár minút ťukni na ↻ Posledná partia.` : '';
+    const wait = late ? `Novšiu partiu (${clock(late)}) chess.com ešte neposlal. Skúšam to každú minútu.` : '';
     const what = `${(me ? x.white : x.black).username}, dohraná ${when}`;
-    if (auto && (busyDialog() || (auto === 'return' && x.url === store.get('sa-last', '')))) return auto === 'return' && wait && toast(wait);
-    if (g?.pgn === x.pgn) { store.set('sa-last', x.url); if (wait || !auto) toast(wait || `Toto je najnovšia partia, ktorú chess.com zverejnil: ${what}. Ak chýba novšia, skús to o pár minút znova.`); return }
+    if (auto && (busyDialog() || (auto !== 'start' && x.url === store.get('sa-last', '')))) return auto === 'return' && wait && toast(wait);
+    if (auto === 'retry' && (ply || line.length)) return toast(`Nová partia je tu: ${what}. Ťukni na ↻ Posledná partia.`);
+    if (g?.pgn === x.pgn) { store.set('sa-last', x.url); if (auto !== 'retry' && (wait || !auto)) toast(wait || `Toto je najnovšia partia, ktorú chess.com zverejnil: ${what}. Novšiu hľadám každú minútu.`); return }
     openGame(x.pgn, {flip: me}); store.set('sa-last', x.url); toast(wait || `Posledná partia: ${what}`);
   } catch (e) { ask(e.status === 404 ? 'Taký hráč na chess.com nie je. Oprav ho v nastaveniach (ozubené koliesko).' : 'chess.com neodpovedá. Skús to o chvíľu znova.') }
-  finally { busy = false; $('last').textContent = '↻ Posledná partia' }
+  finally { busy = false; retry(); $('last').textContent = '↻ Posledná partia' }
 }
 $('last').hidden = hosted; $('last').onclick = () => latest(false);
 
