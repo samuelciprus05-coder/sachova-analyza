@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 36;                         // raise with every release: open apps compare it with the one online
+const VERSION = 37;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -388,7 +388,7 @@ $('form').onsubmit = async e => {
     err(tx('Hľadám partiu…', 'Looking for the game…'));
     try {
       const x = await findGame(id, names); if (!x) return err(tx('Partiu som nenašiel. Skús sem napísať len meno súpera. Ak to nepomôže: ', 'Game not found. Try entering just your opponent\'s name. If that does not help: ') + HOW);
-      showGame(x); store.set('sa-link', id); $('pgn').value = ''; done();
+      showGame(x); $('pgn').value = ''; done();
     } catch { err(tx('chess.com neodpovedá alebo sa partia nedá prečítať. ', 'chess.com is not responding, or the game cannot be read. ') + HOW) }
     return;
   }
@@ -491,29 +491,6 @@ async function rematch(u) {
     if (x) { remember([{...x, foe: true}]); return x }
   } catch {}
 }
-function finder(why) {
-  $('fwhy').textContent = why + ' ' + tx('Na chess.com daj pri partii Zdieľať, skopíruj ju a tu ťukni na Vložiť odkaz. Alebo napíš meno súpera.', 'On chess.com tap Share at the game, copy it and tap Paste a link here. Or enter your opponent\'s name.');
-  $('foe').value = $('ferr').textContent = ''; $('find').showModal();
-}
-$('fform').onsubmit = async e => {
-  e.preventDefault(); if (!$('foe').value.trim()) return $('foe').focus(); if ($('fgo').disabled) return;
-  $('fgo').disabled = true; $('ferr').textContent = tx('Hľadám partiu…', 'Looking for the game…'); const bad = await against($('foe').value);
-  $('fgo').disabled = false; $('ferr').textContent = bad ?? ''; if (!bad) done();
-};
-$('fclose').onclick = () => $('find').close(); $('fpaste').hidden = $('paste').hidden; $('fpaste').onclick = () => grab();
-// The copied text names both players, so nothing has to be typed. quiet: right after opening, when a link may not be there yet
-async function grab(quiet) {
-  if ($('paste').hidden) return; let t = ''; try { t = await navigator.clipboard.readText() } catch {}
-  const id = t.match(/chess\.com\/(?:[\w-]+\/)*(\d{6,})/)?.[1], names = t.match(/([\w-]+) vs\.? ([\w-]+)/i)?.slice(1, 3) ?? [me()], say = m => { $('ferr').textContent = m };
-  if (!$('find').open || quiet && (!id || id === store.get('sa-link', ''))) return;       // a link used before is not the missing game
-  if (!id) return say(tx('Nie je skopírovaný odkaz na partiu. Na chess.com daj Zdieľať a skopíruj ju.', 'No game link has been copied. On chess.com tap Share and copy it.'));
-  say(tx('Hľadám partiu…', 'Looking for the game…'));
-  try {
-    const x = await findGame(id, names); if (!$('find').open) return;
-    if (!x) return say(tx('Partiu z odkazu som nenašiel. Skús napísať meno súpera.', 'The game from the link was not found. Try entering the opponent\'s name.'));
-    showGame(x); store.set('sa-link', id); done();
-  } catch { say(tx('chess.com neodpovedá. Skús to o chvíľu znova.', 'chess.com is not responding. Try again in a moment.')) }
-}
 if (hosted) $('hint').textContent = tx('Odkaz nestačí, treba PGN. ', 'A link is not enough, the PGN is needed. ') + HOW; $('user').value = store.get('sa-user', '');
 // History: every standard game of the player, newest first, 30 at a time
 let H = null;
@@ -551,28 +528,25 @@ async function more() {
       const t = await missing(h.u, h.top ?? 0); if (h !== H) return;
       if (t && !h.both) return void historyOf(h.u, true);        // the statistics know about a newer game, so look properly
       if ((t || h.both) && h.u === me()) { const x = await rematch(h.u); if (h !== H) return; if (x) return void historyOf(h.u) }
-      if (t && h.u === me()) {           // the missing game has its place in the list too, waiting for the opponent's name
-        const b = document.createElement('button'); b.className = 'foe';
-        for (const [n, s] of [['res', '?'], ['op', tx('Nová partia', 'New game')], ['inf', `${clock(t)} · ${tx('ťukni a nájdem ju z odkazu', 'tap to find it from the link')}`]]) { const e = document.createElement('span'); e.className = n; e.textContent = s; b.append(e) }
-        b.onclick = () => { finder(stale(h.at, t)); grab(true) }; $('games').prepend(b);
-      } else if (t || h.both) { $('latetext').textContent = stale(h.at, t); $('byname').hidden = h.u !== me(); $('late').hidden = false }
+      if (t || h.both) $('late').textContent = stale(h.at, t) + (h.u === me() ? HINT : '');
     }
   } catch (e) {
     if (h !== H) return;
     $('herr').textContent = e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav meno.', 'There is no such player on chess.com. Correct the name.') : tx('chess.com neodpovedá. Skús to o chvíľu znova. Už rozobraté partie nájdeš v okne Nová partia.', 'chess.com is not responding. Try again in a moment. Games you already analysed are under New game.'); $('more').hidden = e.status === 404;
   } finally { if (h === H) { $('more').disabled = false; $('more').textContent = tx('Staršie partie', 'Older games') } }
 }
-function historyOf(u, both) { H = {both, u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = ''; $('late').hidden = true; if (H.u) return more() }
+function historyOf(u, both) { H = {both, u: u.trim().toLowerCase(), arch: null, q: [], n: [0, 0, 0]}; $('games').textContent = $('tally').textContent = ''; $('late').textContent = ''; if (H.u) return more() }
 $('mine').hidden = hosted;
 $('fresh').onclick = async () => { $('fresh').classList.add('spin'); await historyOf($('user').value, true); $('fresh').classList.remove('spin') }; $('mine').onclick = () => { $('user').value = store.get('sa-user', ''); $('hist').showModal(); $('hist').focus(); historyOf($('user').value) };
 function welcome() { $('hist').showModal(); $('tally').textContent = tx('Vitaj! Napíš svoje meno na chess.com a uvidíš svoje partie. Stačí raz, zmeniť ho môžeš v nastaveniach (ozubené koliesko).', 'Welcome! Enter your chess.com username to see your games. Once is enough; you can change it in the settings (the gear).') }
 $('who').onsubmit = e => { e.preventDefault(); $('user').blur(); historyOf($('user').value, true) };
-$('more').onclick = more; $('hclose').onclick = () => $('hist').close(); $('byname').onclick = () => { finder($('latetext').textContent); grab(true) };
+$('more').onclick = more; $('hclose').onclick = () => $('hist').close();
 
 const busyDialog = () => !!document.querySelector('dialog[open]');
 const clock = t => { const d = new Date(t * 1000); return d.toLocaleString(LOCALE, {...(d.toDateString() === new Date().toDateString() ? {} : {day: 'numeric', month: 'numeric'}), hour: '2-digit', minute: '2-digit'}) };
-const stale = (at, t) => t ? tx(`chess.com eviduje novšiu partiu z ${clock(t)}, ale ešte ju neposlal.`, `chess.com has a newer game from ${clock(t)}, but has not sent it yet.`)
-  : at ? tx(`Zoznam od chess.com je ešte z ${clock(at / 1000)}.`, `The list from chess.com is still from ${clock(at / 1000)}.`) : tx('chess.com novšiu partiu ešte neposlal.', 'chess.com has not sent a newer game yet.');
+const stale = (at, t) => t ? tx(`Partiu z ${clock(t)} chess.com ešte neposlal.`, `chess.com has not sent the game from ${clock(t)} yet.`)
+  : at ? tx(`Zoznam od chess.com je z ${clock(at / 1000)}. Chýba ti partia?`, `The list from chess.com is from ${clock(at / 1000)}. Is a game missing?`) : tx('chess.com novšiu partiu ešte neposlal.', 'chess.com has not sent a newer game yet.');
+const HINT = $('paste').hidden ? '' : tx(' Skopíruj ju tam cez Zdieľať a ťukni na Vložiť a analyzovať.', ' Copy it there with Share and tap Paste and analyse.');
 // Returns the time of a game that chess.com already counts in the player's statistics and the list does not have yet
 async function missing(u, newest) {
   try {
@@ -603,7 +577,7 @@ async function latest(auto) {
     }
     if (g && gid(g.pgn) === gid(x.pgn)) {
       store.set('sa-last', gid(x.pgn)); if (auto) return;
-      if (r.fresh) said = tx('Nič nové', 'Nothing new'); else { const why = stale(r.at, await missing(u, x.end_time)); if (!busyDialog()) finder(why) }
+      if (r.fresh) said = tx('Nič nové', 'Nothing new'); else { const why = stale(r.at, await missing(u, x.end_time)); if (!busyDialog()) toast(why + HINT) }
       return;
     }
     showGame(x); store.set('sa-last', gid(x.pgn));

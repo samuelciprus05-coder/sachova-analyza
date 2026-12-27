@@ -61,16 +61,8 @@
 <dialog id="hist"><div class="top"><h2 data-en="My games">Moje partie</h2><button type="button" id="fresh" aria-label="Obnoviť" data-en-label="Refresh"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5"/></svg></button></div>
   <form id="who"><label for="user" data-en="chess.com username">Meno na chess.com</label>
   <div class="row"><input id="user" autocomplete="off" autocapitalize="none" spellcheck="false"><button id="load" data-en="Load games">Načítať partie</button></div></form>
-  <p id="herr" role="alert"></p><p id="tally"></p><div id="late" hidden><p id="latetext"></p><button type="button" id="byname" data-en="Find it by opponent">Nájsť podľa súpera</button></div><div id="games"></div>
+  <p id="herr" role="alert"></p><p id="tally"></p><p id="late"></p><div id="games"></div>
   <div class="row"><button id="more" hidden data-en="Older games">Staršie partie</button><button id="hclose" data-en="Close">Zavrieť</button></div>
 </dialog>
-<dialog id="find"><form id="fform"><h2 data-en="Find a game">Nájsť partiu</h2>
-  <p id="fwhy"></p>
-  <div class="row"><button type="button" class="cta" id="fpaste" data-en="Paste a link">Vložiť odkaz</button></div>
-  <label for="foe" data-en="Opponent's chess.com username">Meno súpera na chess.com</label>
-  <input id="foe" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
-  <p id="ferr" role="alert"></p>
-  <div class="row"><button id="fgo" data-en="Find by name">Nájsť podľa mena</button><button type="button" id="fclose" data-en="Close">Zavrieť</button></div>
-</form></dialog>
 <script type="module" src="app.js"></script>
 </body></html>
