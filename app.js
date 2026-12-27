@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 32;                         // raise with every release: open apps compare it with the one online
+const VERSION = 33;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -407,13 +407,21 @@ function fromFile(text) {            // the month's PGN file in the shape of the
       time_class: s.includes('/') ? 'daily' : t < 180 ? 'bullet' : t < 600 ? 'blitz' : 'rapid', white: who('White', '1-0'), black: who('Black', '0-1')};
   });
 }
-// chess.com keeps serving a copy of an answer for many minutes. The list and the file are separate copies,
-// so the file is asked only on demand (both): asking it all the time would make it just as old
+// chess.com answers a question with the same copy for up to half an hour after it was first asked. So asking early
+// spoils the answer for the game being played. The month's list is asked first; the month's file and the list of games
+// at one time control are separate copies, kept in reserve. 'sa-asked' remembers when each was last used
+const using = k => store.set('sa-asked', {...store.get('sa-asked', {}), [k]: Date.now()});
+async function fileOf(a) {
+  using('file'); const r = await fetch(a + '/pgn', {cache: 'no-cache'}); if (!r.ok) throw r; return fromFile(await r.text());
+}
+async function kindOf(u, pgn) {      // games at the time control of the last known one
+  const t = tag(pgn, 'TimeControl').match(/^(\d+)(?:\+(\d+))?$/); if (!t) return [];
+  using('kind'); return (await get(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/games/live/${t[1]}/${t[2] ?? 0}`)).games;
+}
 async function month(a, both) {
   let list = [], bad; try { list = (await get(a)).games } catch (e) { bad = e }
   if (both || bad) try {
-    const r = await fetch(a + '/pgn', {cache: 'no-cache'}); if (!r.ok) throw r;
-    const have = new Set(list.map(x => gid(x.pgn))); list = list.concat(fromFile(await r.text()).filter(x => !have.has(gid(x.pgn))));
+    const have = new Set(list.map(x => gid(x.pgn))); list = list.concat((await fileOf(a)).filter(x => !have.has(gid(x.pgn))));
   } catch { if (bad) throw bad }
   return list;
 }
@@ -431,7 +439,12 @@ async function more() {
   try {
     h.arch ??= await months(h.u); const had = h.u === store.get('sa-user', '').toLowerCase() && !h.top && store.get('sa-x', null);
     while (h.q.length < 30 && h.arch.length) {
-      h.q.push(...(await month(h.arch[0], h.both)).filter(x => x.rules === 'chess').sort((x, y) => y.end_time - x.end_time)); h.arch.shift(); h.both = false;
+      h.q.push(...(await month(h.arch[0], h.both)).filter(x => x.rules === 'chess').sort((x, y) => y.end_time - x.end_time)); h.arch.shift();
+      if (h.both && h.q[0]) try {
+        const have = new Set(h.q.map(x => gid(x.pgn))), top = h.q[0].end_time;
+        h.q.unshift(...(await kindOf(h.u, h.q[0].pgn)).filter(x => x.rules === 'chess' && x.end_time > top && !have.has(gid(x.pgn))).sort((x, y) => y.end_time - x.end_time));
+      } catch {}
+      h.both = false;
     }
     if (had && h.q[0]?.end_time < had.end_time) h.q.unshift(had);
     h.top ??= h.q[0]?.end_time; if (h !== H) return; if (!store.get('sa-user', '')) store.set('sa-user', h.u); const saved = store.get('sa-games', []);
@@ -475,7 +488,7 @@ async function missing(u, newest) {
     return t > newest + 60 ? t : 0;
   } catch { return 0 }
 }
-// Looks when the app opens, comes back or the button is tapped, then once a minute for half an hour while it is on screen
+// Looks when the app opens, comes back or the button is tapped; after the last two also once a minute for half an hour while it is on screen
 let again = 0, tries = 0, told = '';
 function retry() { clearTimeout(again); if (tries++ < 30) again = setTimeout(() => document.hidden ? 0 : latest('retry'), 60000) }
 const LAST = tx('Posledná partia', 'Last game');
@@ -485,11 +498,16 @@ async function latest(auto) {
   if (busy) return; busy = true; clearTimeout(again); if (auto !== 'retry') tries = 0; $('last').textContent = tx('Hľadám…', 'Looking…'); let said = LAST;
   try {
     const list = (await months(u)).slice(0, 3), seen = store.get('sa-last', '');
-    const newest = async (list, both) => {
-      for (const a of list) { const x = (await month(a, both)).filter(q => q.rules === 'chess' && played(q)).sort((p, q) => q.end_time - p.end_time)[0]; if (x) return x }
-    };
+    const top = l => l.filter(q => q.rules === 'chess' && played(q)).sort((p, q) => q.end_time - p.end_time)[0];
     const had = store.get('sa-x', null), later = x => had && had.end_time > (x?.end_time ?? 0) ? had : x;   // an old copy must not hide a newer game
-    let x = later(await newest(list)); if (!auto && (!x || gid(x.pgn) === seen || gid(x.pgn) === gid(g?.pgn))) x = later(await newest(list.slice(0, 1), true) ?? x);
+    let x; for (const a of list) if (x = top(await month(a))) break;
+    x = later(x);
+    const known = () => !x || gid(x.pgn) === seen || gid(x.pgn) === gid(g?.pgn), asked = store.get('sa-asked', {});
+    const spare = auto === 'retry' ? [] : [['file', () => fileOf(list[0])], ['kind', () => kindOf(u, x?.pgn)]].sort((p, q) => (asked[p[0]] ?? 0) - (asked[q[0]] ?? 0));
+    for (const [k, load] of auto ? spare.filter(([k]) => Date.now() - (asked[k] ?? 0) > 1.8e6).slice(0, 1) : spare) {   // by itself only one, and only when its copy has run out
+      if (!known()) break;
+      try { const y = top(await load()); if (y && y.end_time > (x?.end_time ?? 0)) x = y } catch {}
+    }
     if (!x) return ask(tx('Za posledné mesiace som nenašiel žiadnu dohranú partiu.', 'No finished game found in the last months.'));
     store.set('sa-x', x);
     const me = x.black.username.toLowerCase() === u, when = clock(x.end_time);
@@ -499,7 +517,7 @@ async function latest(auto) {
     if (g && gid(g.pgn) === gid(x.pgn)) { store.set('sa-last', gid(x.pgn)); if (!auto) said = tx('Nič nové', 'Nothing new'); return }
     openGame(x.pgn, {flip: me}); store.set('sa-last', gid(x.pgn));
   } catch (e) { ask(e.status === 404 ? tx('Taký hráč na chess.com nie je. Oprav ho v nastaveniach (ozubené koliesko).', 'There is no such player on chess.com. Correct the name in the settings (the gear).') : tx('chess.com neodpovedá. Skús to o chvíľu znova.', 'chess.com is not responding. Try again in a moment.')) }
-  finally { busy = false; retry(); $('last').textContent = said; if (said !== LAST) setTimeout(() => { if (!busy) $('last').textContent = LAST }, 2000) }
+  finally { busy = false; if (auto !== 'start') retry(); $('last').textContent = said; if (said !== LAST) setTimeout(() => { if (!busy) $('last').textContent = LAST }, 2000) }
 }
 $('last').hidden = hosted; $('last').onclick = () => latest(false);
 
