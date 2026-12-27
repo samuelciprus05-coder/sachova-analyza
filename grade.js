@@ -17,7 +17,8 @@ export function grade(m) {
   // a sacrifice that keeps the advantage; being forced out of check is no sacrifice
   // 'left': a piece already under attack was left there on purpose; counted only while clearly winning
   const sound = m.sac === 'left' ? a >= 95 && b >= 85 && loss < CLEAR : m.sac && b >= 50 && loss < CLEAR;
-  if (sound && !m.check && !(had > 0 && (!has || mate(m.alt) > 0))) return r('brill');
+  // no brilliant move where the second best wins just as surely
+  if (sound && !m.check && !(m.alt && me(m.alt) >= 99) && !(had > 0 && (!has || mate(m.alt) > 0))) return r('brill');
   if (m.top) return r(m.alt && b >= 45 && a - me(m.alt) >= CLEAR && !m.retake ? 'great' : 'best');
   if (had > 0 && had <= 2 && !(has > 0 && has <= had - 1)) return r('miss');          // let a mate in one or two go
   if (has < 0 && has >= -3 && !(had < 0 && had >= -4)) return r(loss >= BOUNDS.mist ? 'blun' : 'mist');   // walked into a quick mate
@@ -49,5 +50,7 @@ export function sacrifice(Chess, m) {
   }
   try { const f = m.before.split(' '); f[1] = f[1] === 'w' ? 'b' : 'w'; f[3] = '-'; old = gain(new Chess(f.join(' '))) } catch {}
   const hits = Object.entries(now).filter(([sq, v]) => v - got - (back[sq] ?? 0) >= 2);
-  return hits.some(([sq]) => sq === m.to || (old[sq] ?? 0) < 2) ? 'new' : hits.length ? 'left' : false;
+  if (hits.some(([sq]) => sq === m.to || (old[sq] ?? 0) < 2)) return 'new';
+  // two pieces were attacked and the more valuable one moved away: that saves material, it does not offer it
+  return hits.some(([, v]) => v > (old[m.from] ?? 0)) ? 'left' : false;
 }
