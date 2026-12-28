@@ -2,7 +2,7 @@ import {Chess} from './chess.js';
 import {sprite} from './pieces.js';
 import {win, grade, sacrifice} from './grade.js';
 document.body.insertAdjacentHTML('afterbegin', sprite);
-const VERSION = 48;                         // raise with every release: open apps compare it with the one online
+const VERSION = 49;                         // raise with every release: open apps compare it with the one online
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hosted = !!window.claude;            // hosted pages may not call chess.com
@@ -374,6 +374,8 @@ $('sform').onsubmit = e => { e.preventDefault(); const other = save(), lang = $(
   other ? latest(false) : toast(tx('Uložené.', 'Saved.')) };
 $('redo').onclick = () => { save(); $('set').close(); openGame(g.pgn, {fresh: true, sample: g.sample, flip}) };
 const HOW = tx('Otvor odkaz v Safari, na stránke partie ťukni na Zdieľať, prepni na PGN, skopíruj ho a vlož sem.', 'Open the link in your browser, tap Share on the game page, switch to PGN, copy it and paste it here.');
+// The player's own pieces go to the bottom; undefined when neither side is the player
+const side = (t, u = me()) => u ? {w: false, b: true}[['White', 'Black'].find(k => t.match(new RegExp(`\\[${k} "([^"]*)"`))?.[1].toLowerCase() === u)?.[0].toLowerCase()] : undefined;
 $('form').onsubmit = async e => {
   e.preventDefault(); const t = $('pgn').value.trim(), err = m => { $('err').textContent = m };
   const id = t.match(/chess\.com\/(?:[\w-]+\/)*(\d{6,})/)?.[1];
@@ -392,7 +394,7 @@ $('form').onsubmit = async e => {
     } catch { err(tx('chess.com neodpovedá alebo sa partia nedá prečítať. ', 'chess.com is not responding, or the game cannot be read. ') + HOW) }
     return;
   }
-  try { openGame(t, {fresh: true}); $('pgn').value = ''; $('dlg').close() }
+  try { openGame(t, {fresh: true, flip: side(t)}); $('pgn').value = ''; $('dlg').close() }
   catch { err(t ? tx('Toto PGN sa nedá prečítať. Skopíruj ho z chess.com celé. Varianty ako Chess960 nefungujú.', 'This PGN cannot be read. Copy all of it from chess.com. Variants such as Chess960 do not work.') : tx('Najprv vlož odkaz, PGN alebo meno súpera.', 'Enter a link, a PGN or an opponent\'s name first.')) }
 };
 
