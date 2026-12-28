@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="sk"><head><meta charset="utf-8">
+<!-- The same app under its owner's own Home Screen icon. The page itself comes from ../, so every update reaches both -->
+<base href="../">
+<title data-en="Chess Analysis">Šachová analýza</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Šach">
+<meta name="theme-color" content="#302e2b">
+<link rel="manifest" href="moja/manifest.json">
+<link rel="apple-touch-icon" href="moja/ikona-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<script type="module">
+// Only what this copy does not have yet: the owner's name, and no second count of the same device
+localStorage['sa-user'] ??= '"nevieshrat"'; localStorage['sa-counted-45'] ??= '1';
+const page = new DOMParser().parseFromString(await (await fetch('./')).text(), 'text/html');
+page.querySelectorAll('script').forEach(s => s.remove());
+document.body.append(...page.body.childNodes);
+await import('./app.js');
+</script>
+</body></html>
