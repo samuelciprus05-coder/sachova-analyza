@@ -50,7 +50,8 @@ export function sacrifice(Chess, m) {
   }
   try { const f = m.before.split(' '); f[1] = f[1] === 'w' ? 'b' : 'w'; f[3] = '-'; old = gain(new Chess(f.join(' '))) } catch {}
   const hits = Object.entries(now).filter(([sq, v]) => v - got - (back[sq] ?? 0) >= 2);
-  if (hits.some(([sq]) => sq === m.to || (old[sq] ?? 0) < 2)) return 'new';
-  // two pieces were attacked and the more valuable one moved away: that saves material, it does not offer it
-  return hits.some(([, v]) => v > (old[m.from] ?? 0)) ? 'left' : false;
+  if (hits.some(([sq]) => sq === m.to)) return 'new';
+  // the moved piece was attacked itself and worth at least as much as what stays behind: that saves material, it does not offer it
+  const rest = hits.filter(([, v]) => v > (old[m.from] ?? 0));
+  return rest.some(([sq]) => (old[sq] ?? 0) < 2) ? 'new' : rest.length ? 'left' : false;
 }
