@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="sk"><head><meta charset="utf-8">
+<title>Počasie z piatich modelov</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Počasie 5">
+<meta name="theme-color" content="#1d3f66">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikona-180.png">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header>
+  <form id="search" role="search"><input id="q" type="search" placeholder="Hľadať obec" aria-label="Hľadať obec" autocomplete="off"><button type="button" id="gps">Moja poloha</button></form>
+  <div id="results"></div>
+  <nav id="places" aria-label="Uložené miesta"></nav>
+</header>
+<p id="msg" role="status">Načítavam počasie…</p>
+<main id="main" hidden>
+  <section id="hero"><h1 id="name"></h1><p id="temp"></p><p id="cond"></p><p id="range"></p><p id="trust"></p></section>
+  <section class="card"><h2>Najbližších 24 hodín</h2><div id="hours" tabindex="0" aria-label="Predpoveď po hodinách"></div></section>
+  <section class="card"><h2>10 dní</h2><div id="days"></div><p class="hint">Bodka ukazuje zhodu modelov: zelená dobrá, žltá stredná, červená slabá. Prázdna znamená, že na ten deň sú menej ako tri modely.</p></section>
+  <section class="card"><h2>Čo hovoria modely na dnes</h2><table><thead><tr><th>Model</th><th>Min</th><th>Max</th><th>Zrážky</th></tr></thead><tbody id="models"></tbody></table></section>
+  <div id="tiles"></div>
+  <footer><p id="when"></p><p>Výstrahy sleduj na <a href="https://www.shmu.sk/sk/?page=987">SHMÚ</a>, táto appka ich nemá.</p><p>Dáta: <a href="https://open-meteo.com/">Open-Meteo</a>, CC BY 4.0</p></footer>
+</main>
+<script src="app.js"></script>
+</body></html>
